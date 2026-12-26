@@ -1,6 +1,6 @@
 // 數位身分平台 - Service Worker
 // 版本號：每次更新資源時需要更新此版本
-const CACHE_VERSION = 'v1.37.34';
+const CACHE_VERSION = 'v1.37.35';
 const CACHE_NAME = `digital-identity-${CACHE_VERSION}`;
 
 // 需要快取的靜態資源
@@ -12,6 +12,8 @@ const STATIC_ASSETS = [
   './guest-join.html',
   './edit.html',
   './card.html',
+  './css/card-share.css?v=20261226b',
+  './js/pages/card/share.js?v=20261226b',
   './directory.html',
   './my-card.html',
   './subscription.html',
@@ -137,6 +139,10 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== location.origin) {
     return;
   }
+
+  // LINE 登入返回網址可能帶短效授權資料，不寫入離線快取。
+  if (url.pathname.endsWith('/card.html') &&
+      ['shareLine', 'liff.state', 'code', 'state', 'error'].some(key => url.searchParams.has(key))) return;
 
   // API 請求不快取（Supabase 等）
   if (url.pathname.includes('/functions/') || 

@@ -407,6 +407,7 @@
       line-height: 1.5;
     }
   </style>
+<link rel="stylesheet" href="css/card-share.css?v=20261226b">
 </head>
 
 <body class="theme-dark lang-zh">
@@ -531,7 +532,7 @@
 
     <!-- 分享名片功能 -->
     <div style="margin-top: 20px; text-align: center; display: flex; flex-direction: column; gap: 12px; align-items: center;">
-      <button class="btn btn-primary" onclick="shareMyCard()" style="background-color: var(--uvaco-green); color: white; display: inline-flex; align-items: center; gap: 8px; width: auto; min-width: 160px;">
+      <button class="btn btn-primary" id="openCardShare" type="button" disabled aria-haspopup="dialog" aria-controls="cardShare" style="background-color: var(--uvaco-green); color: white; display: inline-flex; align-items: center; gap: 8px; width: auto; min-width: 160px;">
         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
           <path d="M13.5 1a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM11 2.5a2.5 2.5 0 1 1 .603 1.628l-6.718 3.12a2.499 2.499 0 0 1 0 1.504l6.718 3.12a2.5 2.5 0 1 1-.488.876l-6.718-3.12a2.5 2.5 0 1 1 0-3.256l6.718-3.12A2.5 2.5 0 0 1 11 2.5zm-8.5 4a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm11 5.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z"/>
         </svg>
@@ -1465,9 +1466,14 @@ async function renderContactPreview(contactId) {
 }
 
 document.addEventListener('DOMContentLoaded', function () {
-  initLineBrowserBanner();
-
   (async function () {
+    // 先讓 LINE 處理返回資料，避免登入參數被帶到 QR 或聯絡人檔案。
+    let returnNotice = '';
+    // 分享模組下載失敗時，仍可正常讀取名片與 NFC。
+    if (typeof cardShareFlow !== 'undefined') {
+      try { returnNotice = await cardShareFlow.resume(); } catch { returnNotice = 'retry'; }
+    }
+    initLineBrowserBanner();
     const params = new URLSearchParams(window.location.search || '');
     let userId = params.get('id');
     const nfcCardId = params.get('nfc');
@@ -1652,6 +1658,7 @@ document.addEventListener('DOMContentLoaded', function () {
         cardUrl: window.location.href.split('#')[0]
       };
       refreshVCardLink();
+      if (typeof cardShareFlow !== 'undefined') cardShareFlow.ready(returnNotice);
     } catch (e) {
       console.error(e);
       alert('載入失敗，請稍後再試');
@@ -1687,15 +1694,9 @@ function applyOwnerThemeToWholePage(themeNumber) {
   }
 }
 
-async function shareMyCard() {
-  const url = getCardShareUrl();
-  const title = document.title;
-  const text = '這是我的電子名片，請惠賜指教！';
-  const shareData = {
-    title: title,
-    text: text,
-    url: url,
-  };
+// 只在本人另選「其他方式」後才允許系統分享或複製連結。
+async function shareOtherWays(url, title) {
+  const shareData = { title, url };
 
   if (typeof navigator.share === 'function') {
     let canShare = true;
@@ -1714,15 +1715,7 @@ async function shareMyCard() {
     }
   }
 
-  // Fallback for browsers that don't support Web Share API or when share() fails
-  copyCardLink();
-}
-
-// 複製名片連結
-function copyCardLink() {
-  const url = getCardShareUrl();
-  const lang = localStorage.getItem('lang') || 'zh';
-  copyUrlToClipboard(url, lang === 'zh' ? '連結已複製！' : 'Link copied!');
+  copyUrlToClipboard(url);
 }
 
 // 顯示複製成功提示
@@ -1757,18 +1750,6 @@ function showCopyToast(message) {
     toast.style.animation = 'toastFadeOut 0.3s ease';
     setTimeout(() => toast.remove(), 300);
   }, 2000);
-}
-
-// 社群分享功能
-function getShareInfo() {
-  const url = getCardShareUrl();
-  const nameEl = document.getElementById('viewerNameZh');
-  const name = nameEl?.textContent?.trim() || '數位名片';
-  const lang = localStorage.getItem('lang') || 'zh';
-  const text = lang === 'zh' 
-    ? `${name} 的數位名片，歡迎交流！` 
-    : `${name}'s Digital Business Card`;
-  return { url, name, text };
 }
 
 // 這裡統一產生「從 LINE 訊息點開時，優先要求外部瀏覽器」的分享網址。
@@ -1896,36 +1877,6 @@ function openExternalBrowserFromLine() {
   window.setTimeout(function () {
     copyExternalCardLink();
   }, 900);
-}
-
-// 分享到 LINE
-function shareToLine() {
-  const { url, text } = getShareInfo();
-  const lineUrl = `https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`;
-  window.open(lineUrl, '_blank', 'width=600,height=500');
-}
-
-// 分享到 Facebook
-function shareToFacebook() {
-  const { url } = getShareInfo();
-  const fbUrl = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`;
-  window.open(fbUrl, '_blank', 'width=600,height=500');
-}
-
-// 分享到 Twitter/X
-function shareToTwitter() {
-  const { url, text } = getShareInfo();
-  const twitterUrl = `https://twitter.com/intent/tweet?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`;
-  window.open(twitterUrl, '_blank', 'width=600,height=500');
-}
-
-// 分享到 Email
-function shareToEmail() {
-  const { url, text, name } = getShareInfo();
-  const lang = localStorage.getItem('lang') || 'zh';
-  const subject = lang === 'zh' ? `${name} 的數位名片` : `${name}'s Digital Business Card`;
-  const body = `${text}\n\n${url}`;
-  window.location.href = `mailto:?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
 function getRemoteVCardUrl() {
@@ -2266,5 +2217,22 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 </script>
 
+<!-- 原生對話框負責限制鍵盤焦點、Esc 關閉及返回原按鈕。 -->
+<dialog id="cardShare" aria-labelledby="shareHeading" aria-describedby="shareStatus">
+  <header>
+    <strong id="shareHeading">分享名片</strong>
+    <button type="button" id="shareClose" autofocus aria-label="關閉">×</button>
+  </header>
+  <div class="share-art">
+    <div aria-hidden="true" class="share-stars">✦　·　✧</div>
+    <strong id="shareName" dir="auto"></strong>
+    <div id="shareCompany" dir="auto"></div>
+    <div id="shareCta"></div>
+  </div>
+  <p role="status" aria-live="polite" id="shareStatus"></p>
+  <button type="button" id="shareLine" disabled>分享至 LINE</button>
+  <button type="button" id="shareOther">其他方式</button>
+</dialog>
+<script src="js/pages/card/share.js?v=20261226b"></script>
 </body>
 </html>

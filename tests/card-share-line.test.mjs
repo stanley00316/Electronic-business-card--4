@@ -1,0 +1,189 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+const source = readFileSync(new URL('../js/pages/card/share.js', import.meta.url), 'utf8');
+const endpoint = 'https://stanley00316.github.io/Electronic-business-card--4/card.html';
+const a = '11111111-1111-4111-8111-111111111111';
+const b = '22222222-2222-4222-8222-222222222222';
+
+// 所有網路與選人操作都換成記錄器，不連線也不傳訊息。
+function page({ id = a, en = false, configured = true, extra = '', sdk = {}, failLoad = false } = {}) {
+  const elements = {};
+  const sent = [], fallback = [], scripts = [], login = [];
+  const location = { pathname: '/card.html', search: '?id=' + id + extra };
+  const context = {
+    card: { user_id: id, is_visible: true }, userId: id, pj: {},
+    nameZh: '王小明', companyZh: '星河', nameEn: 'Alex Lee', companyEn: 'Wave'
+  };
+  const window = {};
+  const document = {
+    body: { classList: { contains: () => en } },
+    getElementById(key) {
+      return elements[key] ??= { setAttribute() {}, showModal() { this.open = true; }, close() { this.open = false; } };
+    },
+    createElement() { return { remove() {} }; },
+    head: { appendChild(script) {
+      scripts.push(script.src);
+      if (failLoad) return script.onerror();
+      window.liff = {
+        init({ liffId }) { assert.equal(liffId, '2008810712-g2yI0a0o'); },
+        isLoggedIn: () => true, isInClient: () => false,
+        login(options) { login.push(options.redirectUri); },
+        isApiAvailable: name => name === 'shareTargetPicker',
+        shareTargetPicker(messages) { sent.push(messages); return { status: 'success' }; },
+        ...sdk
+      };
+      script.onload();
+    } }
+  };
+  const flow = vm.runInNewContext((configured ? source : source.replace("CARD_SHARE_LIFF_ID = '2008810712-g2yI0a0o'", "CARD_SHARE_LIFF_ID = ''")) + '\ncardShareFlow', {
+    window, document, URL, URLSearchParams, location, setTimeout, clearTimeout, __uvacoPublicCardContext: context,
+    shareOtherWays: (...args) => fallback.push(args),
+    history: { replaceState(_, unused, path) { location.search = new URL(path, endpoint).search; } }
+  });
+  return { flow, elements, context, sent, fallback, login, scripts, location,
+    open() { flow.ready(); elements.openCardShare.onclick(); },
+    line() { return elements.shareLine.onclick(); } };
+}
+
+test('兩位不同主人與語言各送單張，只有按鈕帶乾淨網址', async () => {
+  for (const [id, en, name, company] of [[a, false, '王小明', '星河'], [b, true, 'Alex Lee', 'Wave']]) {
+    const p = page({ id, en, extra: '&utm=test&nfc=extra&openExternalBrowser=0' });
+    p.open();
+    assert.equal(p.elements.shareName.textContent, name);
+    assert.equal(p.elements.shareCompany.textContent, company);
+    assert.equal(p.scripts.length, 0);
+    await Promise.all([p.line(), p.line()]);
+    assert.deepEqual(p.scripts, ['https://static.line-scdn.net/liff/edge/2/sdk.js']);
+    assert.equal(p.sent.length, 1);
+    assert.equal(p.sent[0].length, 1);
+    const msg = p.sent[0][0];
+    assert.equal(msg.type, 'flex');
+    assert.equal(msg.contents.type, 'bubble');
+    const body = msg.contents.body;
+    assert.equal(body.background.type, 'linearGradient');
+    assert.equal(body.contents[3].text, name);
+    assert.equal(body.contents[4].text, company);
+    const button = body.contents.at(-1);
+    assert.equal(button.type, 'button');
+    assert.equal(button.action.type, 'uri');
+    assert.equal(button.action.uri, endpoint + '?id=' + id + '&openExternalBrowser=1');
+    assert.equal(button.action.label, p.elements.shareCta.textContent);
+    assert.equal(JSON.stringify(msg).match(/https:|"action"/g).length, 2);
+    assert.equal(p.fallback.length, 0);
+  }
+});
+
+test('未設定時明確停用，另選其他方式才交給系統', async () => {
+  const p = page({ configured: false, extra: '&tracking=test' });
+  p.open();
+  assert.ok(p.elements.shareLine.disabled);
+  assert.match(p.elements.shareStatus.textContent, /尚未設定/);
+  await p.line();
+  assert.equal(p.scripts.length + p.fallback.length, 0);
+  await p.elements.shareOther.onclick();
+  assert.deepEqual(p.fallback, [[endpoint + '?id=' + a + '&openExternalBrowser=1', '王小明']]);
+});
+
+test('錯誤編號、私人資料、停用、未公開及草稿不啟用', () => {
+  for (const options of [{ id: 'draft' }, { extra: '&draft=1' }, { extra: '&contact=x' }, { extra: '&id=' + b },
+    { card: { user_id: b } }, { card: { admin_disabled: true } }, { card: { is_visible: false } }, { card: { is_draft: true } }]) {
+    const p = page(options);
+    Object.assign(p.context.card, options.card);
+    p.open();
+    assert.ok(p.elements.openCardShare.disabled);
+    assert.ok(!p.elements.cardShare.open);
+  }
+});
+
+test('空白、長字、網址及標籤不帶入隱藏語言或原始內容', async () => {
+  const p = page({ en: true });
+  p.context.nameEn = ' <img src=x>' + '瑩'.repeat(300);
+  p.context.companyEn = 'https://example.org';
+  p.open();
+  assert.equal(p.elements.shareName.textContent, '瑩'.repeat(17) + '…');
+  assert.ok(p.elements.shareCompany.hidden);
+  await p.line();
+  assert.doesNotMatch(JSON.stringify(p.sent), /example|img|星河|王小明/);
+  p.elements.shareClose.onclick();
+  p.context.nameEn = '';
+  p.open();
+  assert.equal(p.elements.shareName.textContent, 'Digital Card');
+});
+
+test('外部登入返回同張，清除登入參數，第二次點選才開選人', async () => {
+  const p = page({ id: b, sdk: { isLoggedIn: () => false } });
+  p.open();
+  await p.line();
+  assert.deepEqual(p.login, [endpoint + '?id=' + b + '&shareLine=1']);
+  assert.equal(p.sent.length, 0);
+  const back = page({ id: b, extra: '&shareLine=1&code=fake&state=test' });
+  back.flow.ready(await back.flow.resume());
+  assert.equal(back.location.search, '?id=' + b);
+  assert.ok(back.elements.cardShare.open);
+  assert.match(back.elements.shareLine.textContent, /選擇/);
+  assert.equal(back.sent.length, 0);
+  await back.line();
+  assert.equal(back.sent.length, 1);
+});
+
+test('取消、拒絕、未開放及載入失敗可重試，均不複製或呼叫系統分享', async () => {
+  for (const [options, hint] of [
+    [{ sdk: { shareTargetPicker: () => undefined } }, /取消/],
+    [{ sdk: { shareTargetPicker: async () => { throw Error(); } } }, /未完成/],
+    [{ sdk: { isApiAvailable: () => false } }, /無法/],
+    [{ sdk: { init: () => { throw Error(); } } }, /未完成/],
+    [{ failLoad: true }, /未完成/]
+  ]) {
+    const p = page(options);
+    p.open();
+    await p.line();
+    assert.match(p.elements.shareStatus.textContent, hint);
+    assert.equal(p.elements.shareLine.disabled, false);
+    assert.equal(p.fallback.length + p.sent.length, 0);
+  }
+});
+
+test('載入時關閉或名片變更不開選人', async () => {
+  for (const close of [true, false]) {
+    const p = page();
+    p.open();
+    const task = p.line();
+    if (close) p.elements.shareClose.onclick();
+    else p.context.nameZh = '另一位';
+    await task;
+    assert.equal(p.sent.length, 0);
+  }
+});
+
+test('姓名與公司都攔截中文網域、全形點及 IP，預覽與 LINE 不洩漏網址', async () => {
+  for (const value of ['公司.tw', '服務：星河.台灣/名片', '公司。tw', '公司．com.tw',
+    '192.0.2.1/path', '聯絡 203.0.113.7:8080', '[2001:db8::1]/path', '2001:db8::2']) {
+    const p = page();
+    p.context.nameZh = p.context.companyZh = value;
+    p.open();
+    assert.equal(p.elements.shareName.textContent, '電子名片', value);
+    assert.equal(p.elements.shareCompany.hidden, true, value);
+    await p.line();
+    assert.equal(p.sent.length, 1);
+    assert.ok(!JSON.stringify(p.sent).includes(value), value);
+  }
+});
+
+test('保留正常公司、姓名、英文縮寫與非 IP 數字', async () => {
+  for (const [name, company] of [['陳小明', '星河股份有限公司'], ['J. P. Lee', 'A.B.C. Co., Ltd.'],
+    ['Dr.Chen', 'Wave Co.Ltd.'], ['王小明', '台灣科技 2.0'], ['J.R.R.', 'U.S.A. Inc.']]) {
+    const p = page();
+    p.context.nameZh = name;
+    p.context.companyZh = company;
+    p.open();
+    assert.equal(p.elements.shareName.textContent, name);
+    assert.equal(p.elements.shareCompany.textContent, company);
+    await p.line();
+    const parts = p.sent[0][0].contents.body.contents;
+    assert.equal(parts[3].text, name);
+    assert.equal(parts[4].text, company);
+  }
+});
