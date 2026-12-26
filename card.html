@@ -1687,22 +1687,35 @@ function applyOwnerThemeToWholePage(themeNumber) {
   }
 }
 
-function shareMyCard() {
+async function shareMyCard() {
   const url = getCardShareUrl();
   const title = document.title;
   const text = '這是我的電子名片，請惠賜指教！';
+  const shareData = {
+    title: title,
+    text: text,
+    url: url,
+  };
 
-  if (navigator.share) {
-    navigator.share({
-      title: title,
-      text: text,
-      url: url,
-    })
-    .catch((error) => console.log('Error sharing', error));
-  } else {
-    // Fallback for browsers that don't support Web Share API
-    copyCardLink();
+  if (typeof navigator.share === 'function') {
+    let canShare = true;
+    if (typeof navigator.canShare === 'function') {
+      try { canShare = navigator.canShare(shareData); } catch (e) { canShare = true; }
+    }
+    if (canShare) {
+      try {
+        await navigator.share(shareData);
+        return;
+      } catch (error) {
+        // 使用者主動取消分享，不需再跳複製提示
+        if (error && error.name === 'AbortError') return;
+        console.log('Error sharing, fallback to copy:', error);
+      }
+    }
   }
+
+  // Fallback for browsers that don't support Web Share API or when share() fails
+  copyCardLink();
 }
 
 // 複製名片連結
@@ -1814,18 +1827,51 @@ function suppressLineBrowserBanner() {
   banner.classList.remove('show');
 }
 
+function copyTextFallback(text) {
+  try {
+    const textarea = document.createElement('textarea');
+    textarea.value = text;
+    textarea.setAttribute('readonly', '');
+    textarea.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0;';
+    document.body.appendChild(textarea);
+    textarea.focus();
+    textarea.select();
+    if (typeof textarea.setSelectionRange === 'function') {
+      textarea.setSelectionRange(0, textarea.value.length);
+    }
+    const copied = typeof document.execCommand === 'function' && document.execCommand('copy');
+    textarea.remove();
+    return Boolean(copied);
+  } catch (e) {
+    return false;
+  }
+}
+
 function copyUrlToClipboard(url, successMessage) {
   const lang = localStorage.getItem('lang') || 'zh';
+  const okMsg = successMessage || (lang === 'zh' ? '連結已複製！' : 'Link copied!');
+  const promptMsg = lang === 'zh' ? '請手動複製連結：' : 'Please copy manually:';
+  const finishFallback = function () {
+    if (copyTextFallback(url)) {
+      showCopyToast(okMsg);
+      return;
+    }
+    try {
+      prompt(promptMsg, url);
+    } catch (e) {
+      showCopyToast(lang === 'zh' ? '無法自動複製，請從網址列複製連結' : 'Copy failed. Please copy from the address bar.');
+    }
+  };
   if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
     navigator.clipboard.writeText(url).then(function() {
-      showCopyToast(successMessage || (lang === 'zh' ? '連結已複製！' : 'Link copied!'));
+      showCopyToast(okMsg);
     }, function(err) {
       console.error('Could not copy text: ', err);
-      prompt(lang === 'zh' ? '請手動複製連結：' : 'Please copy manually:', url);
+      finishFallback();
     });
     return;
   }
-  prompt(lang === 'zh' ? '請手動複製連結：' : 'Please copy manually:', url);
+  finishFallback();
 }
 
 function copyExternalCardLink() {
