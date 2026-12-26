@@ -1,6 +1,6 @@
 // 數位身分平台 - Service Worker
 // 版本號：每次更新資源時需要更新此版本
-const CACHE_VERSION = 'v1.37.36';
+const CACHE_VERSION = 'v1.37.37';
 const CACHE_NAME = `digital-identity-${CACHE_VERSION}`;
 
 // 需要快取的靜態資源
@@ -13,7 +13,7 @@ const STATIC_ASSETS = [
   './edit.html',
   './card.html',
   './css/card-share.css?v=20261226b',
-  './js/pages/card/share.js?v=20261226c',
+  './js/pages/card/share.js?v=20261226d',
   './directory.html',
   './my-card.html',
   './subscription.html',

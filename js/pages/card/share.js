@@ -50,25 +50,77 @@ const cardShareFlow = (() => {
     return chars.length > limit ? chars.slice(0, limit - 1).join('') + '…' : text;
   }
 
-  // 隱藏的元素也可能回傳完整文字，先確認欄位及外層都可見，再取畫面文字。
-  function visibleCompany(selector) {
-    const field = document.querySelector('#previewCard > ' + selector);
+  // Safari 的隱藏元素也可能回傳文字。只排除明確隱藏的樣式，不要求每層都有自己的方框。
+  function concealed(style) {
+    return style.display === 'none' || style.visibility === 'hidden' || style.visibility === 'collapse' ||
+      style.opacity === '0' || style.contentVisibility === 'hidden';
+  }
+
+  // 只看文字色的透明度，不能把可見紅色的最後一個色碼 0 當成全透明。
+  function transparentText(style) {
+    const color = (style.color || '').trim();
+    if (color === 'transparent') return true;
+    const alpha = color.match(/^(?:rgba?\([^,]+,[^,]+,[^,]+,|[^/]+\/)\s*([\d.]+)%?\s*\)$/i);
+    return !!alpha && Number(alpha[1]) === 0;
+  }
+
+  // innerText 會排除 display:none，但透明或標記為不公開的文字仍可能混在其中。
+  function hasConcealedText(root) {
+    for (const child of root.children) {
+      const style = getComputedStyle(child);
+      if (style.display === 'none') continue;
+      if (concealed(style) || child.hidden || child.inert || child.getAttribute('aria-hidden') === 'true' ||
+          style.fontSize === '0px' || transparentText(style)) {
+        if (child.innerText?.trim()) return true;
+      }
+      if (hasConcealedText(child)) return true;
+    }
+    return false;
+  }
+
+  function visibleText(field) {
     if (!field || field.closest('[hidden], [aria-hidden="true"], [inert]')) return '';
     for (let node = field; node; node = node.parentElement) {
       const style = getComputedStyle(node);
-      if (style.display === 'none' || style.visibility !== 'visible' ||
-          style.opacity === '0' || style.contentVisibility === 'hidden') return '';
+      if (concealed(style) || (node === field && transparentText(style))) return '';
     }
     if (!Array.from(field.getClientRects()).some(rect => rect.width > 0 && rect.height > 0)) return '';
-    const text = plain(field.innerText, 32);
+    if (hasConcealedText(field)) return '';
+    return field.innerText || '';
+  }
+
+  function companyText(value) {
+    const text = plain(value, 32);
     return /^(?:未提供|未設定|[（(]未設定[）)]|[（(]?not set[）)]?)$/i.test(text) ? '' : text;
+  }
+
+  function visibleCompany(selector) {
+    return companyText(visibleText(document.querySelector('#previewCard > ' + selector)));
+  }
+
+  // 舊格式沒有固定欄位。正式名稱只拿來核對，絕不直接拿它填入分享內容。
+  function companyFromLabel(suffix) {
+    const canonical = __uvacoPublicCardContext.pj?.companyCanonical;
+    if (typeof canonical !== 'string' || !canonical.trim()) return '';
+    const section = document.querySelector('#companyInfoSection');
+    const lines = visibleText(section).split(/\r\n?|\n/).map(line => line.trim()).filter(Boolean);
+    const label = suffix === 'Zh' ? /^公司名稱\s*[:：]\s*(.*)$/ : /^Company\s+Name\s*[:：]\s*(.*)$/i;
+    for (let i = 0; i < lines.length; i++) {
+      const match = lines[i].match(label);
+      if (!match) continue;
+      const candidate = match[1] || lines[i + 1];
+      // 先核對整行，再套用網址過濾與長度限制，避免只比到相同的開頭。
+      if (candidate === canonical.trim()) return companyText(candidate);
+    }
+    return '';
   }
 
   function publicCompany() {
     const suffix = translate('Zh', 'En');
     // 舊名片的公司欄沒有 id，改用公司列與目前語言辨認。
     const company = visibleCompany('#companyInfoSection #previewCompanyName' + suffix) ||
-      visibleCompany('#companyInfoSection .info-item-company-name .info-value.lang-' + suffix.toLowerCase());
+      visibleCompany('#companyInfoSection .info-item-company-name .info-value.lang-' + suffix.toLowerCase()) ||
+      companyFromLabel(suffix);
     if (company || suffix !== 'Zh' || __uvacoPublicCardContext.card.is_enterprise !== true) return company;
     return visibleCompany('#trustPanel.show > #trustCompanyRow > #trustCompanyName');
   }

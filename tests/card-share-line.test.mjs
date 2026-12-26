@@ -195,13 +195,14 @@ function companyField(p, suffix, text, legacy = false) {
   const selector = suffix === 'trust' ? '#trustPanel.show > #trustCompanyRow > #trustCompanyName'
     : '#companyInfoSection #previewCompanyName' + suffix;
   const field = {
-    innerText: text, textContent: '不可見的資料',
+    children: [], innerText: text, textContent: '不可見的資料',
     style: { visibility: 'visible' }, parentElement: { style: { visibility: 'visible' } },
     closest: () => p.elements.cardShare.open ? {} : null,
     getClientRects: () => [{ width: 120, height: 24 }]
   };
   const legacySelector = '#companyInfoSection .info-item-company-name .info-value.lang-' + suffix.toLowerCase();
-  p.elements['#previewCard > ' + (legacy ? legacySelector : selector)] = field;
+  const key = suffix === 'section' ? '#companyInfoSection' : '#previewCard > ' + (legacy ? legacySelector : selector);
+  p.elements[key] = field;
   return field;
 }
 
@@ -299,5 +300,72 @@ test('舊格式公司欄沒有 id，僅取同語言可見文字，隱藏或含�
     field.innerText = '公司.tw';
     p.open();
     assert.ok(p.elements.shareCompany.hidden);
+  }
+});
+
+// 舊版公司資訊只剩整區公開文字，沒有公司欄編號或固定排版。
+function sectionPage(text, canonical, en = false) {
+  const p = page({ en });
+  p.context.companyZh = p.context.companyEn = '';
+  p.context.pj.companyCanonical = canonical;
+  const section = companyField(p, 'section', text);
+  return { p, section };
+}
+
+test('無固定欄位的公司資訊可辨認同行、換行及中英文完整名稱', async () => {
+  for (const [label, name, en] of [['公司名稱：', '曜鼎科技有限公司', false], ['Company Name:', 'Wave Co., Ltd.', true]]) {
+    for (const gap of [' ', '\n', '\r\n\n']) {
+      const { p } = sectionPage('公司資訊 COMPANY INFO\n' + label + gap + name + '\n統一編號：\n12345678', name, en);
+      p.open();
+      assert.equal(p.elements.shareCompany.textContent, name);
+      await p.line();
+      assert.equal(p.sent[0][0].contents.body.contents[4].text, name);
+      assert.doesNotMatch(JSON.stringify(p.sent), /統一編號|12345678/);
+    }
+  }
+});
+
+test('沒有公開完整比對、語言不符、網址、只在截短後相同都不能取用正式名稱', () => {
+  const name = '曜鼎科技有限公司';
+  for (const [text, canonical] of [
+    ['公司名稱：\n統一編號：\n' + name, name], ['公司名稱：' + name + '分公司', name],
+    ['公司名稱：' + name, name + '分公司'], ['Company Name: ' + name, name],
+    ['原公司名稱：' + name, name], ['公司名稱：' + name, undefined],
+    ['公司名稱：公司.tw', '公司.tw'], ['公司名稱：' + '甲'.repeat(40), '甲'.repeat(39) + '乙']
+  ]) {
+    const { p } = sectionPage(text, canonical);
+    p.open();
+    assert.ok(p.elements.shareCompany.hidden, text);
+  }
+});
+
+test('公司資訊整區或含文字的子層隱藏，即使 innerText 殘留完整名稱也不採用', () => {
+  for (const hide of [
+    s => { s.style.display = 'none'; }, s => { s.parentElement.style.opacity = '0'; },
+    s => { s.closest = () => ({}); }, s => { s.getClientRects = () => []; },
+    s => { s.children = [{ style: { opacity: '0' }, innerText: '星河', children: [] }]; },
+    s => { s.children = [{ style: {}, innerText: '星河', children: [], hidden: true }]; }
+  ]) {
+    const { p, section } = sectionPage('公司名稱：星河', '星河');
+    hide(section);
+    p.open();
+    assert.ok(p.elements.shareCompany.hidden);
+  }
+});
+
+test('公司欄與內層文字拒絕任何全透明色，保留可見中文公司名', async () => {
+  const name = '曜鼎科技有限公司';
+  for (const color of ['rgba(255,0,0,0)', 'rgba(255, 0, 0, 0)', 'rgba(0, 0, 0, 0)', 'rgb(255 0 0 / 0%)',
+    'rgb(255, 0, 0)', 'rgba(255, 0, 0, 0.5)']) {
+    const visible = color === 'rgb(255, 0, 0)' || color === 'rgba(255, 0, 0, 0.5)';
+    for (const nested of [false, true]) {
+      const { p, section } = sectionPage('公司名稱：\n' + name, name);
+      if (nested) section.children = [{ style: { color }, innerText: name, children: [], getAttribute: () => null }];
+      else section.style.color = color;
+      p.open();
+      assert.equal(p.elements.shareCompany.textContent, visible ? name : '', color);
+      await p.line();
+      assert.equal(JSON.stringify(p.sent).includes(name), visible, color);
+    }
   }
 });
