@@ -13,6 +13,7 @@ const cardShareFlow = (() => {
   const translate = (zh, en) => document.body.classList.contains('lang-en') ? en : zh;
   let initializing;
   let preview;
+  let sourceBeforeOpen;
   let busy = false;
   let generation = 0;
 
@@ -47,6 +48,29 @@ const cardShareFlow = (() => {
     if (/^(?:-|—)$/.test(text) || containsAddress(text)) return '';
     const chars = Array.from(text);
     return chars.length > limit ? chars.slice(0, limit - 1).join('') + '…' : text;
+  }
+
+  // 隱藏的元素也可能回傳完整文字，先確認欄位及外層都可見，再取畫面文字。
+  function visibleCompany(selector) {
+    const field = document.querySelector('#previewCard > ' + selector);
+    if (!field || field.closest('[hidden], [aria-hidden="true"], [inert]')) return '';
+    for (let node = field; node; node = node.parentElement) {
+      const style = getComputedStyle(node);
+      if (style.display === 'none' || style.visibility !== 'visible' ||
+          style.opacity === '0' || style.contentVisibility === 'hidden') return '';
+    }
+    if (!Array.from(field.getClientRects()).some(rect => rect.width > 0 && rect.height > 0)) return '';
+    const text = plain(field.innerText, 32);
+    return /^(?:未提供|未設定|[（(]未設定[）)]|[（(]?not set[）)]?)$/i.test(text) ? '' : text;
+  }
+
+  function publicCompany() {
+    const suffix = translate('Zh', 'En');
+    // 舊名片的公司欄沒有 id，改用公司列與目前語言辨認。
+    const company = visibleCompany('#companyInfoSection #previewCompanyName' + suffix) ||
+      visibleCompany('#companyInfoSection .info-item-company-name .info-value.lang-' + suffix.toLowerCase());
+    if (company || suffix !== 'Zh' || __uvacoPublicCardContext.card.is_enterprise !== true) return company;
+    return visibleCompany('#trustPanel.show > #trustCompanyRow > #trustCompanyName');
   }
 
   function current() {
@@ -142,8 +166,12 @@ const cardShareFlow = (() => {
   }
 
   function open(notice) {
-    preview = current();
-    if (!preview || dialog.open) return;
+    if (dialog.open) return;
+    const source = current();
+    if (!source) return;
+    // 開窗後背景暫時不能操作，先固定可見公司名。送出前仍核對原名片與公開狀態。
+    sourceBeforeOpen = JSON.stringify(source);
+    preview = { ...source, company: source.company || publicCompany() };
     generation++;
     byId('shareHeading').textContent = translate('分享名片', 'Share card');
     byId('shareClose').setAttribute('aria-label', translate('關閉', 'Close'));
@@ -163,7 +191,7 @@ const cardShareFlow = (() => {
   async function share(useLine) {
     if (!dialog.open || busy || (useLine && !enabled)) return;
     const turn = generation;
-    const valid = () => dialog.open && generation === turn && JSON.stringify(current()) === JSON.stringify(preview);
+    const valid = () => dialog.open && generation === turn && JSON.stringify(current()) === sourceBeforeOpen;
     if (!valid()) return dialog.close();
     busy = true;
     controls();
@@ -206,6 +234,14 @@ const cardShareFlow = (() => {
   other.onclick = () => share(false);
   return { resume, ready(notice) {
     trigger.disabled = !current();
-    if (notice && !trigger.disabled) open(notice);
+    if (!notice || trigger.disabled) return;
+    // 登入返回時，名片淡入的第一幀完全透明。等淡入完成再判斷公司欄是否可見。
+    const fade = byId('previewCard')?.getAnimations?.().find(animation => animation.animationName === 'slideCard');
+    if (!fade) return open(notice);
+    const turn = generation;
+    const resumePreview = () => {
+      if (generation === turn) open(notice);
+    };
+    fade.finished.then(resumePreview, resumePreview);
   } };
 })();

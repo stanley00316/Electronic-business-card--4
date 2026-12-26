@@ -23,6 +23,7 @@ function page({ id = a, en = false, configured = true, extra = '', sdk = {}, fai
     getElementById(key) {
       return elements[key] ??= { setAttribute() {}, showModal() { this.open = true; }, close() { this.open = false; } };
     },
+    querySelector(selector) { return elements[selector] || null; },
     createElement() { return { remove() {} }; },
     head: { appendChild(script) {
       scripts.push(script.src);
@@ -39,6 +40,7 @@ function page({ id = a, en = false, configured = true, extra = '', sdk = {}, fai
     } }
   };
   const flow = vm.runInNewContext((configured ? source : source.replace("CARD_SHARE_LIFF_ID = '2008810712-g2yI0a0o'", "CARD_SHARE_LIFF_ID = ''")) + '\ncardShareFlow', {
+    getComputedStyle: node => node.style,
     window, document, URL, URLSearchParams, location, setTimeout, clearTimeout, __uvacoPublicCardContext: context,
     shareOtherWays: (...args) => fallback.push(args),
     history: { replaceState(_, unused, path) { location.search = new URL(path, endpoint).search; } }
@@ -185,5 +187,117 @@ test('保留正常公司、姓名、英文縮寫與非 IP 數字', async () => {
     const parts = p.sent[0][0].contents.body.contents;
     assert.equal(parts[3].text, name);
     assert.equal(parts[4].text, company);
+  }
+});
+
+// 模擬公開欄位。開窗後背景不能操作，重新讀取會拿不到公司名。
+function companyField(p, suffix, text, legacy = false) {
+  const selector = suffix === 'trust' ? '#trustPanel.show > #trustCompanyRow > #trustCompanyName'
+    : '#companyInfoSection #previewCompanyName' + suffix;
+  const field = {
+    innerText: text, textContent: '不可見的資料',
+    style: { visibility: 'visible' }, parentElement: { style: { visibility: 'visible' } },
+    closest: () => p.elements.cardShare.open ? {} : null,
+    getClientRects: () => [{ width: 120, height: 24 }]
+  };
+  const legacySelector = '#companyInfoSection .info-item-company-name .info-value.lang-' + suffix.toLowerCase();
+  p.elements['#previewCard > ' + (legacy ? legacySelector : selector)] = field;
+  return field;
+}
+
+test('兩位主人各取同語言可見公司，開窗後仍送出與預覽相同的文字', async () => {
+  for (const [id, en, suffix, expected] of [[a, false, 'Zh', '星河科技'], [b, true, 'En', 'Wave Ltd.']]) {
+    const p = page({ id, en });
+    p.context['company' + suffix] = '';
+    p.context.card.is_enterprise = true;
+    companyField(p, suffix, expected);
+    companyField(p, en ? 'Zh' : 'En', '別種語言');
+    companyField(p, 'trust', '驗證區公司');
+    p.open();
+    assert.equal(p.elements.shareCompany.textContent, expected);
+    await p.line();
+    assert.equal(p.sent[0][0].contents.body.contents[4].text, expected);
+    assert.doesNotMatch(JSON.stringify(p.sent), /不可見|別種語言|驗證區/);
+  }
+});
+
+test('隱藏欄位、外層隱藏、空間為零、網址及 IP 都不能補入公司', async () => {
+  for (const hide of [
+    f => { f.style.display = 'none'; }, f => { f.parentElement.style.visibility = 'hidden'; },
+    f => { f.parentElement.style.opacity = '0'; }, f => { f.closest = () => ({}); },
+    f => { f.getClientRects = () => []; }, f => { f.innerText = '公司.tw'; },
+    f => { f.innerText = '192.0.2.1/path'; }
+  ]) {
+    const p = page();
+    p.context.companyZh = '';
+    hide(companyField(p, 'Zh', '私人資料'));
+    companyField(p, 'En', '別種語言');
+    companyField(p, 'trust', '個人不得使用');
+    p.open();
+    assert.equal(p.elements.shareCompany.hidden, true);
+    await p.line();
+    assert.equal(p.sent[0][0].contents.body.contents.length, 5);
+  }
+});
+
+test('只有中文企業名片能補上可見的驗證公司，重開會更新，原有公司優先', async () => {
+  for (const en of [true, false]) {
+    const p = page({ en });
+    p.context.card.is_enterprise = true;
+    p.context.companyEn = p.context.companyZh = '';
+    const trust = companyField(p, 'trust', '公開驗證公司');
+    p.open();
+    assert.equal(p.elements.shareCompany.textContent, en ? '' : '公開驗證公司');
+    await p.line();
+    assert.equal(JSON.stringify(p.sent).includes('公開驗證公司'), !en);
+    p.elements.shareClose.onclick();
+    trust.style.display = 'none';
+    p.open();
+    assert.ok(p.elements.shareCompany.hidden);
+    p.elements.shareClose.onclick();
+    p.context.companyZh = p.context.companyEn = '原有公司';
+    companyField(p, en ? 'En' : 'Zh', '補充欄位');
+    p.open();
+    assert.equal(p.elements.shareCompany.textContent, '原有公司');
+  }
+});
+
+test('登入返回在名片淡入後才讀取可見公司，不自動送出', async () => {
+  const p = page();
+  p.context.companyZh = '';
+  const field = companyField(p, 'Zh', '星河科技');
+  field.parentElement.style.opacity = '0';
+  let finish;
+  const finished = new Promise(resolve => { finish = resolve; });
+  p.elements.previewCard = { getAnimations: () => [{ animationName: 'slideCard', finished }] };
+  p.flow.ready('choose');
+  assert.ok(!p.elements.cardShare.open);
+  field.parentElement.style.opacity = '1';
+  finish();
+  await finished;
+  assert.equal(p.elements.shareCompany.textContent, '星河科技');
+  assert.equal(p.sent.length, 0);
+});
+
+test('舊格式公司欄沒有 id，僅取同語言可見文字，隱藏或含網址時不分享公司', async () => {
+  for (const en of [false, true]) {
+    const p = page({ en });
+    p.context.companyZh = p.context.companyEn = '';
+    const zh = companyField(p, 'Zh', '星河科技', true);
+    const english = companyField(p, 'En', 'Wave Ltd.', true);
+    const field = en ? english : zh;
+    p.open();
+    assert.equal(p.elements.shareCompany.textContent, field.innerText);
+    await p.line();
+    assert.equal(p.sent[0][0].contents.body.contents[4].text, field.innerText);
+    p.elements.shareClose.onclick();
+    field.style.display = 'none';
+    p.open();
+    assert.ok(p.elements.shareCompany.hidden);
+    p.elements.shareClose.onclick();
+    field.style.display = 'block';
+    field.innerText = '公司.tw';
+    p.open();
+    assert.ok(p.elements.shareCompany.hidden);
   }
 });
