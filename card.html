@@ -213,27 +213,37 @@
       background: rgba(255, 255, 255, 0.3);
     }
 
-    /* LINE 訊息開啟提示：只在 LINE 內建瀏覽器出現，協助好友改用外部瀏覽器 */
+    /* LINE 內建瀏覽器輔助說明：放在快速操作列下方、跟著頁面捲動的收合列，不浮在畫面上、不遮住底部導覽 */
     .line-browser-banner {
       display: none;
-      position: fixed;
-      left: 50%;
-      bottom: 18px;
-      transform: translateX(-50%);
-      z-index: 9999;
-      width: min(440px, calc(100% - 28px));
+      box-sizing: border-box;
+      width: min(440px, 100%);
+      max-width: 100%;
       background: rgba(17, 24, 39, 0.94);
       color: #fff;
       border: 1px solid rgba(255, 255, 255, 0.16);
       border-radius: 14px;
-      padding: 14px;
-      box-shadow: 0 18px 48px rgba(0, 0, 0, 0.34);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
+      padding: 10px 14px;
+      text-align: left;
+      overflow-wrap: anywhere;
     }
     .line-browser-banner.show {
       display: block;
-      animation: bannerSlideUp 0.28s ease-out;
+    }
+    .line-browser-banner-summary {
+      min-height: 32px;
+      display: list-item;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 2.2;
+    }
+    .line-browser-banner-summary:focus-visible {
+      outline: 3px solid #1765dc;
+      outline-offset: 2px;
+    }
+    .line-browser-banner[open] .line-browser-banner-summary {
+      margin-bottom: 8px;
     }
     .line-browser-banner-title {
       margin: 0 0 4px;
@@ -261,10 +271,6 @@
       font-size: 13px;
       font-weight: 700;
       cursor: pointer;
-      transition: transform 0.15s ease, background 0.15s ease;
-    }
-    .line-browser-banner-btn:active {
-      transform: translateY(1px);
     }
     .line-browser-banner-btn.primary {
       background: #06c755;
@@ -407,7 +413,7 @@
       line-height: 1.5;
     }
   </style>
-<link rel="stylesheet" href="css/card-share.css?v=20261227a">
+<link rel="stylesheet" href="css/card-share.css?v=20261227b">
 </head>
 
 <body class="theme-dark lang-zh">
@@ -436,16 +442,6 @@
   </div>
 </div>
 
-<!-- LINE 內建瀏覽器提示：來源是 LINE 訊息時，協助好友改用外部瀏覽器 -->
-<div id="lineBrowserBanner" class="line-browser-banner" aria-live="polite">
-  <p class="line-browser-banner-title">建議用外部瀏覽器開啟</p>
-  <p class="line-browser-banner-desc">目前是在 LINE 內建瀏覽器中開啟。若加入通訊錄或下載名片不順，請改用手機預設瀏覽器。</p>
-  <div class="line-browser-banner-actions">
-    <button type="button" class="line-browser-banner-btn primary" onclick="openExternalBrowserFromLine()">外部瀏覽器開啟</button>
-    <button type="button" class="line-browser-banner-btn secondary" onclick="copyExternalCardLink()">複製連結</button>
-    <button type="button" class="line-browser-banner-btn ghost" onclick="dismissLineBrowserBanner()">繼續瀏覽</button>
-  </div>
-</div>
 
 <!-- 名片已停用提示（管理員停用時顯示，NFC 網址不變） -->
 <div id="cardDisabledPage" style="display:none; min-height:100vh; align-items:center; justify-content:center; flex-direction:column; text-align:center; padding:40px 24px; gap:16px;">
@@ -532,14 +528,23 @@
 
     <!-- 分享名片功能 -->
     <div style="margin-top: 20px; text-align: center; display: flex; flex-direction: column; gap: 12px; align-items: center;">
-      <button class="btn btn-primary" id="openCardShare" type="button" disabled aria-haspopup="dialog" aria-controls="cardShare" style="background-color: var(--uvaco-green); color: white; display: inline-flex; align-items: center; gap: 8px; width: auto; min-width: 160px;">
+      <button class="btn btn-primary" id="openCardShare" type="button" disabled style="background-color: var(--uvaco-green); color: white; display: inline-flex; align-items: center; gap: 8px; width: auto; min-width: 160px;">
         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
           <path d="M13.5 1a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM11 2.5a2.5 2.5 0 1 1 .603 1.628l-6.718 3.12a2.499 2.499 0 0 1 0 1.504l6.718 3.12a2.5 2.5 0 1 1-.488.876l-6.718-3.12a2.5 2.5 0 1 1 0-3.256l6.718-3.12A2.5 2.5 0 0 1 11 2.5zm-8.5 4a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm11 5.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z"/>
         </svg>
         <span class="lang-zh">分享名片</span>
         <span class="lang-en">Share Card</span>
       </button>
-      
+      <!-- 分享結果提示；手機無法分享或分享出錯時，才出現「複製名片連結」讓使用者自己決定是否複製。 -->
+      <p id="shareStatus" role="status" aria-live="polite"></p>
+      <div id="cardShareFallback" hidden>
+        <button type="button" class="btn btn-secondary" id="copyCardLink">
+          <span class="lang-zh">複製名片連結</span>
+          <span class="lang-en">Copy card link</span>
+        </button>
+        <input type="text" id="cardLinkText" readonly hidden aria-label="名片連結 Card link">
+      </div>
+
       <!-- 快速操作按鈕組 -->
       <div style="display: flex; gap: 10px; flex-wrap: wrap; justify-content: center;">
         <!-- QR Code -->
@@ -564,6 +569,18 @@
           <span class="lang-en">Contact Me</span>
         </button>
       </div>
+
+      <!-- LINE 內建瀏覽器輔助說明：只在 LINE 內開啟時出現一行，預設收合，點開才看到說明與按鈕；不浮在畫面上、不自動換頁。 -->
+      <details id="lineBrowserBanner" class="line-browser-banner">
+        <summary class="line-browser-banner-summary">加入通訊錄說明</summary>
+        <p class="line-browser-banner-title">建議用外部瀏覽器開啟</p>
+        <p class="line-browser-banner-desc">目前是在 LINE 內建瀏覽器中開啟。若加入通訊錄或下載名片不順，請改用手機預設瀏覽器。</p>
+        <div class="line-browser-banner-actions">
+          <button type="button" class="line-browser-banner-btn primary" onclick="openExternalBrowserFromLine()">外部瀏覽器開啟</button>
+          <button type="button" class="line-browser-banner-btn secondary" onclick="copyExternalCardLink()">複製連結</button>
+          <button type="button" class="line-browser-banner-btn ghost" onclick="dismissLineBrowserBanner()">繼續瀏覽</button>
+        </div>
+      </details>
     </div>
 
   </div>
@@ -1467,15 +1484,10 @@ async function renderContactPreview(contactId) {
 
 document.addEventListener('DOMContentLoaded', function () {
   (async function () {
-    // 先讓 LINE 處理返回資料，避免登入參數被帶到 QR 或聯絡人檔案。
-    let returnNotice = '';
+    // 舊版分享留下的 LINE 登入返回資料一律安靜清掉，不重新送出，也不會被帶到 QR 或聯絡人檔案。
+    clearCardShareReturnParams();
     // 分享模組下載失敗時，仍可正常讀取名片與 NFC。
     const shareFlow = getCardShareFlow();
-    if (shareFlow) {
-      try { returnNotice = await shareFlow.resume(); } catch { returnNotice = 'retry'; }
-    } else {
-      clearCardShareReturnParams();
-    }
     initLineBrowserBanner();
     const params = new URLSearchParams(window.location.search || '');
     let userId = params.get('id');
@@ -1661,7 +1673,7 @@ document.addEventListener('DOMContentLoaded', function () {
         cardUrl: window.location.href.split('#')[0]
       };
       refreshVCardLink();
-      if (shareFlow) shareFlow.ready(returnNotice);
+      if (shareFlow) shareFlow.ready();
       else enableCardShareUnavailableNotice();
     } catch (e) {
       console.error(e);
@@ -1707,7 +1719,7 @@ function getCardShareFlow() {
   }
 }
 
-// 分享模組沒載入時，清掉網址上的 LINE 登入返回資料，避免被帶進 QR Code 或外部瀏覽器連結。
+// 清掉舊版分享（LINE 登入返回）留在網址上的資料，避免被帶進 QR Code 或外部瀏覽器連結；一般網址不動。
 function clearCardShareReturnParams() {
   const url = new URL(window.location.href);
   if (url.searchParams.get('shareLine') !== '1' && !url.searchParams.has('liff.state')) return;
@@ -1716,17 +1728,19 @@ function clearCardShareReturnParams() {
   window.history.replaceState(null, '', url.pathname + url.search);
 }
 
-// 分享模組沒載入時，按「分享名片」只說明原因；不自動重新整理，避免使用者正在填的資料不見，
-// 也不改用手機系統分享或複製網址。
+// 分享模組沒載入時，按「分享名片」只在按鈕下方說明原因；不跳視窗、不自動重新整理，
+// 避免使用者正在填的資料不見，也不自動複製網址。
 function enableCardShareUnavailableNotice() {
   const trigger = document.getElementById('openCardShare');
+  const status = document.getElementById('shareStatus');
   if (!trigger) return;
   trigger.disabled = false;
   trigger.onclick = function () {
     const english = document.body.classList.contains('lang-en');
-    alert(english
+    const message = english
       ? 'Sharing could not load. Check your connection, then reload this page when convenient. QR Code and Save Contact still work.'
-      : '分享功能暫時無法載入。請確認網路後，在方便時重新整理頁面再試；QR Code 與加入通訊錄仍可使用。');
+      : '分享功能暫時無法載入。請確認網路後，在方便時重新整理頁面再試；QR Code 與加入通訊錄仍可使用。';
+    if (status) status.textContent = message;
   };
 }
 
@@ -2229,26 +2243,6 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 </script>
 
-<!-- 原生對話框負責限制鍵盤焦點、Esc 關閉及返回原按鈕。 -->
-<dialog id="cardShare" aria-labelledby="shareHeading" aria-describedby="shareStatus">
-  <header>
-    <strong id="shareHeading">分享名片</strong>
-    <button type="button" id="shareClose" autofocus aria-label="關閉">×</button>
-  </header>
-  <!-- 藍金預覽：和送到 LINE 的卡片同樣順序（頂列、姓名、職稱、公司、按鈕）。 -->
-  <div class="share-art">
-    <div class="share-top">
-      <span class="share-stars" id="shareStars" aria-hidden="true">✦　·　✧</span>
-      <span class="share-brand" id="shareBrand" lang="zh-Hant">曜鼎科技</span>
-    </div>
-    <strong id="shareName" dir="auto"></strong>
-    <div id="shareTitle" dir="auto" hidden></div>
-    <div id="shareCompany" dir="auto" hidden></div>
-    <div id="shareCta"></div>
-  </div>
-  <p role="status" aria-live="polite" id="shareStatus"></p>
-  <button type="button" id="shareLine" disabled>選擇 LINE 分享對象</button>
-</dialog>
-<script src="js/pages/card/share.js?v=20261227a"></script>
+<script src="js/pages/card/share.js?v=20261227b"></script>
 </body>
 </html>

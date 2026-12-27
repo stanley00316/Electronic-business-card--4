@@ -16,6 +16,9 @@ function extractFunction(source, name) {
   return source.slice(start, end + 2);
 }
 
+const shareCss = readFileSync(new URL('../css/card-share.css', import.meta.url), 'utf8');
+const swUpdate = readFileSync(new URL('../js/common/sw-update.js', import.meta.url), 'utf8');
+
 // 只取出名片頁裡「外部瀏覽器複製連結」與「分享模組載入失敗」用到的函式，在隔離環境執行。
 function makeContext({ href = 'https://example.com/card.html?id=123#top', clipboardWriteImpl, execCommandResult = false, english = false } = {}) {
   const calls = { copied: [], toasts: [], prompts: [], alerts: [], replaced: [], reloads: 0, shares: 0 };
@@ -24,6 +27,7 @@ function makeContext({ href = 'https://example.com/card.html?id=123#top', clipbo
     setAttribute() {}, focus() {}, select() {}, setSelectionRange() {}, remove() {},
   };
   const trigger = { disabled: true, onclick: null };
+  const status = { textContent: '' };
   const ctx = {
     console: { log() {}, error() {}, warn() {} },
     URL, URLSearchParams,
@@ -35,7 +39,7 @@ function makeContext({ href = 'https://example.com/card.html?id=123#top', clipbo
       body: { appendChild() {}, classList: { contains: name => name === 'lang-en' && english } },
       createElement() { return textarea; },
       execCommand() { return execCommandResult; },
-      getElementById(id) { return id === 'openCardShare' ? trigger : null; },
+      getElementById(id) { return id === 'openCardShare' ? trigger : id === 'shareStatus' ? status : null; },
     },
     window: {
       location: { href, reload() { calls.reloads += 1; } },
@@ -53,22 +57,26 @@ function makeContext({ href = 'https://example.com/card.html?id=123#top', clipbo
       .map(name => extractFunction(cardHtml, name)).join('\n\n'),
     ctx
   );
-  return { ctx, calls, trigger };
+  return { ctx, calls, trigger, status };
 }
 
-test('分享名片只走 LINE：移除「其他方式」與 shareOtherWays，不呼叫手機分享或複製網址', () => {
-  assert.doesNotMatch(cardHtml, /shareOtherWays|id="shareOther"|其他方式|Other options/);
-  assert.doesNotMatch(shareJs, /shareOtherWays|shareOther\b|navigator\.share|canShare|clipboard|execCommand|copyUrl|copyText|prompt\(|location\.href\s*=/);
-  const dialog = cardHtml.slice(cardHtml.indexOf('<dialog id="cardShare"'), cardHtml.indexOf('</dialog>'));
-  const buttons = dialog.match(/<button\b[^>]*>/g);
-  assert.equal(buttons.length, 2, '預覽只有關閉與選擇 LINE 分享對象兩個按鈕');
-  assert.match(buttons[0], /id="shareClose"/);
-  assert.match(buttons[1], /id="shareLine"/);
-  assert.match(dialog, /<button type="button" id="shareLine" disabled>選擇 LINE 分享對象<\/button>/);
-  assert.match(dialog, /id="shareBrand"[^>]*>曜鼎科技</);
-  assert.match(dialog, /id="shareTitle" dir="auto" hidden/);
-  assert.match(dialog, /id="shareCompany" dir="auto" hidden/);
-  assert.doesNotMatch(dialog, /https?:\/\//, '預覽不顯示網址');
+test('舊藍金預覽彈窗、LINE 選人與登入跳轉已徹底移除，按鈕不再標示會開彈窗', () => {
+  assert.doesNotMatch(cardHtml, /<dialog id="cardShare"|id="shareLine"|id="shareClose"|id="shareHeading"|share-art|shareBrand|shareStars|選擇 LINE 分享對象/);
+  assert.doesNotMatch(cardHtml, /aria-controls="cardShare"|static\.line-scdn\.net\/liff|shareFlow\.resume|returnNotice/);
+  const trigger = cardHtml.match(/<button[^>]*id="openCardShare"[^>]*>/)[0];
+  assert.doesNotMatch(trigger, /aria-haspopup|aria-controls/);
+  assert.match(trigger, /disabled/, '名片載入完成前不能按');
+  assert.doesNotMatch(shareCss, /#cardShare\b|share-art|share-top|shareLine|::backdrop/);
+  assert.doesNotMatch(shareJs, /liff|LIFF|shareTargetPicker|dialog/);
+});
+
+test('分享按鈕下方只有提示文字與預設隱藏的「複製名片連結」，不另開視窗', () => {
+  const block = cardHtml.slice(cardHtml.indexOf('id="openCardShare"'), cardHtml.indexOf('<!-- 快速操作按鈕組 -->'));
+  assert.match(block, /<p id="shareStatus" role="status" aria-live="polite"><\/p>/);
+  assert.match(block, /<div id="cardShareFallback" hidden>/);
+  assert.match(block, /<button type="button" class="btn btn-secondary" id="copyCardLink">\s*<span class="lang-zh">複製名片連結<\/span>\s*<span class="lang-en">Copy card link<\/span>/);
+  assert.match(block, /<input type="text" id="cardLinkText" readonly hidden aria-label="[^"]+">/);
+  assert.doesNotMatch(block, /<dialog|target="_blank"|window\.open/);
 });
 
 test('外部瀏覽器複製連結仍可用：複製帶外部開啟參數的網址', async () => {
@@ -117,33 +125,94 @@ test('分享模組沒下載成功或執行中斷：安全回傳空值，名片�
   assert.throws(() => vm.runInContext("const cardShareFlow = (() => { throw new Error('模組中斷'); })();", ctx), /模組中斷/);
   assert.equal(ctx.getCardShareFlow(), null);
   const loaded = makeContext();
-  vm.runInContext('const cardShareFlow = { resume() {}, ready() {} };', loaded.ctx);
+  vm.runInContext('const cardShareFlow = { ready() {} };', loaded.ctx);
   assert.equal(typeof loaded.ctx.getCardShareFlow().ready, 'function');
 });
 
-test('分享模組沒載入時：按分享名片說明原因，不重新整理、不改用手機分享或複製網址', () => {
+test('分享模組沒載入時：按分享名片只在按鈕下方說明原因，不跳視窗、不重新整理、不分享或複製', () => {
   for (const english of [false, true]) {
-    const { ctx, calls, trigger } = makeContext({ english });
+    const { ctx, calls, trigger, status } = makeContext({ english });
     ctx.enableCardShareUnavailableNotice();
     assert.equal(trigger.disabled, false);
     trigger.onclick();
-    assert.equal(calls.alerts.length, 1);
-    assert.match(calls.alerts[0], english ? /Sharing could not load/ : /分享功能暫時無法載入/);
-    assert.equal(calls.reloads + calls.shares + calls.copied.length + calls.prompts.length, 0);
+    assert.match(status.textContent, english ? /Sharing could not load/ : /分享功能暫時無法載入/);
+    assert.equal(calls.alerts.length + calls.prompts.length, 0, '不跳視窗');
+    assert.equal(calls.reloads + calls.shares + calls.copied.length, 0);
   }
 });
 
-test('分享模組沒載入時：只清掉 LINE 登入返回資料，一般網址不動', () => {
-  const back = makeContext({ href: 'https://example.com/card.html?id=abc&shareLine=1&code=fake&state=test&liffClientId=1' });
+test('歷史分享的 LINE 登入返回參數一律安靜清掉，不重送；一般網址與其他參數不動', () => {
+  const back = makeContext({ href: 'https://example.com/card.html?id=abc&shareLine=1&code=fake&state=test&liffClientId=1&liffRedirectUri=x&error=e&error_description=d#x' });
   back.ctx.clearCardShareReturnParams();
   assert.deepEqual(back.calls.replaced, ['/card.html?id=abc']);
+  const liff = makeContext({ href: 'https://example.com/card.html?id=abc&liff.state=%2F&liff.referrer=x' });
+  liff.ctx.clearCardShareReturnParams();
+  assert.deepEqual(liff.calls.replaced, ['/card.html?id=abc']);
   const normal = makeContext({ href: 'https://example.com/card.html?id=abc&code=keep' });
   normal.ctx.clearCardShareReturnParams();
   assert.deepEqual(normal.calls.replaced, []);
+  assert.equal(back.calls.shares + liff.calls.shares, 0, '清參數時不分享');
 });
 
-test('名片頁載入流程使用安全取得的分享模組，失敗時改顯示說明', () => {
-  assert.match(cardHtml, /const shareFlow = getCardShareFlow\(\);\n\s+if \(shareFlow\) \{\n\s+try \{ returnNotice = await shareFlow\.resume\(\); \} catch \{ returnNotice = 'retry'; \}\n\s+\} else \{\n\s+clearCardShareReturnParams\(\);/);
-  assert.match(cardHtml, /if \(shareFlow\) shareFlow\.ready\(returnNotice\);\n\s+else enableCardShareUnavailableNotice\(\);/);
-  assert.doesNotMatch(cardHtml, /typeof cardShareFlow !== 'undefined'\) cardShareFlow/);
+test('名片頁載入時先清歷史回跳參數再讀名片編號，模組載入成功才開放分享，失敗改顯示說明', () => {
+  const start = cardHtml.indexOf("document.addEventListener('DOMContentLoaded', function () {\n  (async function () {");
+  const flow = cardHtml.slice(start, cardHtml.indexOf('function applyOwnerThemeToWholePage', start));
+  assert.ok(flow.indexOf('clearCardShareReturnParams();') < flow.indexOf("params.get('id')"));
+  assert.match(flow, /const shareFlow = getCardShareFlow\(\);/);
+  assert.match(flow, /if \(shareFlow\) shareFlow\.ready\(\);\n\s+else enableCardShareUnavailableNotice\(\);/);
+  assert.doesNotMatch(flow, /resume|returnNotice/);
+});
+
+test('LINE 內建瀏覽器說明改為頁面內預設收合的 details，放在快速操作列下方、底部導覽上方，不浮層不位移', () => {
+  const start = cardHtml.indexOf('<details id="lineBrowserBanner"');
+  assert.notEqual(start, -1);
+  assert.equal(cardHtml.match(/id="lineBrowserBanner"/g).length, 1, '只有一個');
+  const block = cardHtml.slice(start, cardHtml.indexOf('</details>', start));
+  assert.doesNotMatch(cardHtml.slice(start, start + 80), /\bopen\b/, '預設收合');
+  assert.match(block, /<summary class="line-browser-banner-summary">加入通訊錄說明<\/summary>/);
+  assert.match(block, /class="line-browser-banner-btn primary" onclick="openExternalBrowserFromLine\(\)"/);
+  assert.match(block, /class="line-browser-banner-btn secondary" onclick="copyExternalCardLink\(\)"/);
+  assert.match(block, /class="line-browser-banner-btn ghost" onclick="dismissLineBrowserBanner\(\)"/);
+  // 位置：留下資料按鈕之後、分享區結束前，底部導覽之前。
+  assert.ok(start > cardHtml.indexOf('onclick="openLeadModal()"'));
+  assert.ok(start < cardHtml.indexOf('<nav class="bottom-nav">'));
+  const css = cardHtml.slice(cardHtml.indexOf('.line-browser-banner {'), cardHtml.indexOf('.line-browser-banner-title {'));
+  assert.match(css, /display: none;/, '平常隱藏，LINE 內才加 show');
+  assert.doesNotMatch(css, /position:\s*fixed|transform|animation|z-index/);
+  assert.match(css, /max-width: 100%/, '窄螢幕不撐破');
+  assert.doesNotMatch(cardHtml.slice(cardHtml.indexOf('.line-browser-banner-btn {'), cardHtml.indexOf('.line-browser-banner-btn.primary')), /transform|transition/);
+});
+
+test('LINE 說明列沿用原本顯示與「繼續瀏覽」隱藏機制：非 LINE 不顯示，關閉後整塊隱藏並記住', () => {
+  const banner = { dataset: {}, classes: new Set(), classList: null };
+  banner.classList = { add: c => banner.classes.add(c), remove: c => banner.classes.delete(c) };
+  const store = {};
+  const timers = [];
+  const ctx = {
+    URL, navigator: { userAgent: 'Mozilla/5.0 Line/14.0.0' },
+    document: { getElementById: id => id === 'lineBrowserBanner' ? banner : null },
+    window: { location: { href: 'https://example.com/card.html?id=abc' }, setTimeout: fn => timers.push(fn) },
+    sessionStorage: { getItem: k => store[k] ?? null, setItem: (k, v) => { store[k] = v; } }
+  };
+  vm.createContext(ctx);
+  vm.runInContext(['isLineInAppBrowser', 'getLineBannerDismissKey', 'initLineBrowserBanner', 'dismissLineBrowserBanner',
+    'suppressLineBrowserBanner'].map(name => extractFunction(cardHtml, name)).join('\n\n'), ctx);
+  ctx.initLineBrowserBanner();
+  timers.shift()();
+  assert.ok(banner.classes.has('show'), 'LINE 內出現這一行');
+  ctx.dismissLineBrowserBanner();
+  assert.ok(!banner.classes.has('show'), '按繼續瀏覽後整塊隱藏');
+  ctx.initLineBrowserBanner();
+  assert.equal(timers.length, 0, '同一頁記住已關閉，不再出現');
+  ctx.navigator.userAgent = 'Mozilla/5.0 Safari';
+  ctx.initLineBrowserBanner();
+  assert.equal(timers.length, 0, '非 LINE 瀏覽器不顯示');
+});
+
+test('公開名片頁不顯示「已有新版可使用」橫幅；其他頁共用的更新提醒原樣保留', () => {
+  assert.match(shareCss, /#uvacoSwUpdateToast \{ display: none !important; \}/);
+  assert.match(cardHtml, /css\/card-share\.css\?v=/, '這份樣式只由名片頁載入');
+  assert.match(swUpdate, /已有新版可使用/);
+  assert.match(swUpdate, /data-action="later">稍後/);
+  assert.match(swUpdate, /data-action="reload">更新/);
 });

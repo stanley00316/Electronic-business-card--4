@@ -49,7 +49,8 @@ function cacheStorage(initial = {}) {
 }
 
 // 在隔離環境載入快取程式；網路由測試決定，絕不真的連線。
-function worker({ caches = cacheStorage(), network = () => html('<p>最新版</p>') } = {}) {
+// clientUrls 是目前開著的分頁網址；每個分頁收到的通知會記在 messages（附上分頁網址）。
+function worker({ caches = cacheStorage(), network = () => html('<p>最新版</p>'), clientUrls = [scope + 'index.html'] } = {}) {
   const listeners = {}, fetches = [], messages = [], navigations = [];
   let skipped = false;
   const self = {
@@ -58,7 +59,11 @@ function worker({ caches = cacheStorage(), network = () => html('<p>最新版</p
     skipWaiting: async () => { skipped = true; },
     clients: {
       claim: async () => {},
-      matchAll: async () => [{ postMessage: message => messages.push({ ...message }), navigate: url => navigations.push(url) }]
+      matchAll: async () => clientUrls.map(url => ({
+        url,
+        postMessage: message => messages.push({ ...message, to: url }),
+        navigate: next => navigations.push(next)
+      }))
     }
   };
   vm.runInNewContext(swSource, {
@@ -177,14 +182,36 @@ test('安裝時略過瀏覽器暫存下載新檔，名片外殼不含個人網�
   assert.ok(sw.skipped, '新版接手，舊版快取優先的程式不再回應名片頁');
 });
 
-test('啟動新版只清掉舊版快取並提示可更新，不強制重新整理已開啟的頁面', async () => {
+test('啟動新版只清掉舊版快取；其他頁照常收到更新提示，公開名片頁（含舊版已開分頁、NFC 換址後）不再收到', async () => {
   const caches = cacheStorage({ [oldCache]: { [scope + 'card.html?id=' + personA]: '舊' }, [currentCache]: {}, 'other-app-cache': {} });
-  const sw = worker({ caches });
+  const cardTabs = [
+    scope + 'card.html?id=' + personA,
+    scope + 'card.html?id=' + personA + '&openExternalBrowser=1#top',
+    scope + 'card.html?nfc=card-001',
+    scope + 'card.html?id=' + personA + '&shareLine=1',
+    scope + 'card.html'
+  ];
+  const otherTabs = [
+    scope + 'index.html',
+    scope + 'edit.html',
+    scope + 'card.html.bak',
+    scope + 'my-card.html?id=' + personA,
+    'https://example.test/other-project/card.html?id=' + personA,
+    'not a url'
+  ];
+  const sw = worker({ caches, clientUrls: [...cardTabs, ...otherTabs] });
   await sw.lifecycle('activate');
   assert.deepEqual((await caches.keys()).sort(), [currentCache, 'other-app-cache'].sort());
-  assert.deepEqual(sw.messages, [{ type: 'SW_UPDATE_AVAILABLE', version: currentVersion }]);
-  assert.deepEqual(sw.navigations, []);
-  assert.doesNotMatch(swSource, /\.navigate\(|location\.reload/);
+  assert.deepEqual(sw.messages.map(message => message.to), otherTabs, '只有非名片頁收到通知');
+  for (const message of sw.messages) assert.deepEqual(message, { type: 'SW_UPDATE_AVAILABLE', version: currentVersion, to: message.to });
+  assert.deepEqual(sw.navigations, [], '不強制換頁');
+  assert.doesNotMatch(swSource, /\.navigate\(|location\.reload/, '不強制重新整理，未送出的表單與分享不會中斷');
+});
+
+test('同網域其他專案的 card.html 照原本流程收到更新提示，不被誤認為本專案名片頁', async () => {
+  const sw = worker({ clientUrls: ['https://example.test/card.html?id=' + personA, 'https://other.test/Electronic-business-card--4/card.html'] });
+  await sw.lifecycle('activate');
+  assert.equal(sw.messages.length, 2);
 });
 
 test('HTML 引用的分享樣式與腳本版號和快取清單一致，快取版本比已發布的新', () => {
@@ -194,7 +221,7 @@ test('HTML 引用的分享樣式與腳本版號和快取清單一致，快取版
   assert.equal(cardHtml.match(/share\.js\?v=/g).length, 1);
   assert.ok(swSource.includes(`'./css/card-share.css?v=${css}'`));
   assert.ok(swSource.includes(`'./js/pages/card/share.js?v=${js}'`));
-  assert.ok(css > '20261226b' && js > '20261226d', '版號已更新');
+  assert.ok(css > '20261227a' && js > '20261227a', '版號比已發布的 B 方案新');
   const [major, minor, patch] = currentVersion.slice(1).split('.').map(Number);
-  assert.ok(major > 1 || minor > 37 || (minor === 37 && patch > 37), currentVersion);
+  assert.ok(major > 1 || minor > 37 || (minor === 37 && patch > 38), currentVersion);
 });

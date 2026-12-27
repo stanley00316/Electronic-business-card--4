@@ -1,5 +1,13 @@
 # 變更紀錄
 
+## 2026-12-27（R3 公開名片 A 方案直接分享與免更新橫幅）
+
+- R3，Codex 規劃，Claude Code CLI 修改，基準 046c094。修改 card.html、css/card-share.css、js/pages/card/share.js、service-worker.js、三份 tests/card-share-*.test.mjs 與 README.md，腳本和樣式版號 20261227b，快取 v1.37.39。
+- 所有公開名片（含 NFC）按「分享名片」當下直接叫出手機分享，只帶 card.html?id=本人編號，移除藍金預覽、LINE 選人與登入跳轉。取消安靜可重試，不支援或出錯時才在按鈕下方提供「複製名片連結」，不自動複製、不跳視窗。舊回跳參數安靜清掉，QR、通訊錄、外部瀏覽器複製照舊。
+- 公開名片頁不再收到「已有新版可使用」通知（含已開舊頁），其他頁照舊；名片頁維持連網優先、離線只用這一版外殼，不強制重新整理。
+- LINE 內原本的外開浮層改為快速操作列下方預設收合的「加入通訊錄說明」，點開才見原說明與外開、複製、繼續瀏覽三鈕，不浮動、不遮擋。Claude Code CLI 針對性測試與差異檢查通過。
+- 獨立 Codex 驗收通過：2026-12-27 18:54 同版本隔離環境裝鎖定依賴，npm test 76/76 無略過，git diff --check 通過；Chrome 模擬手機 320／390／430 驗原生分享、NFC、取消重試、防連點、權限與手動複製、更新保留未送資料、其他頁提醒及 LINE 說明無遮擋。未用真手機傳訊，實機收件未驗。已授權驗收後發布。
+
 ## 2026-12-27（R3 公開名片 B 方案分享與名片頁快取）
 
 - R3，Codex 規劃，Claude Code CLI 修改，基準 054ecca。修改 card.html、css/card-share.css、js/pages/card/share.js、service-worker.js、三份 tests/card-share-*.test.mjs 與 README.md，腳本和樣式版號 20261227a，快取 v1.37.38。

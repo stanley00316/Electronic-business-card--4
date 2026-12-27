@@ -1,12 +1,12 @@
 // 數位身分平台 - Service Worker
 // 版本號：每次更新資源時需要更新此版本
-const CACHE_VERSION = 'v1.37.38';
+const CACHE_VERSION = 'v1.37.39';
 const CACHE_NAME = `digital-identity-${CACHE_VERSION}`;
 
 // 公開名片頁：只認本專案資料夾裡的 card.html，不碰同網域的其他專案。
 const CARD_SHELL_URL = new URL('./card.html', self.location.href).href;
 const CARD_PATH = new URL(CARD_SHELL_URL).pathname;
-// LINE 登入返回網址可能帶短效授權資料：完全交給瀏覽器處理，不攔截、不寫入快取。
+// 舊版分享的 LINE 登入返回網址可能帶短效授權資料：完全交給瀏覽器處理，不攔截、不寫入快取。
 const CARD_AUTH_PARAMS = ['shareLine', 'liff.state', 'liff.referrer', 'liffClientId', 'liffRedirectUri',
   'code', 'state', 'error', 'error_description'];
 
@@ -19,8 +19,8 @@ const STATIC_ASSETS = [
   './guest-join.html',
   './edit.html',
   './card.html',
-  './css/card-share.css?v=20261227a',
-  './js/pages/card/share.js?v=20261227a',
+  './css/card-share.css?v=20261227b',
+  './js/pages/card/share.js?v=20261227b',
   './directory.html',
   './my-card.html',
   './subscription.html',
@@ -119,14 +119,28 @@ self.addEventListener('activate', (event) => {
       })
       .then(() => {
         // 這裡只通知頁面，由前端顯示更新提示，避免正在操作時被強制重整。
+        // 公開名片頁不通知：它每次開啟都向網站拿最新版，不需要「稍後／更新」橫幅；
+        // 已開著的舊名片也不打擾，下次開啟自然是最新版，不會中斷分享或重算瀏覽次數。
         return self.clients.matchAll().then((clients) => {
           clients.forEach((client) => {
+            if (isCardPageClient(client)) return;
             client.postMessage({ type: 'SW_UPDATE_AVAILABLE', version: CACHE_VERSION });
           });
         });
       })
   );
 });
+
+// 判斷某個分頁是不是本專案的公開名片頁（同網域、同資料夾的 card.html，不論後面帶什麼參數）。
+// 網址讀不懂時當作不是名片頁，照原本流程通知。
+function isCardPageClient(client) {
+  try {
+    const url = new URL(client.url);
+    return url.origin === self.location.origin && url.pathname === CARD_PATH;
+  } catch (error) {
+    return false;
+  }
+}
 
 // 判斷是否為靜態資源
 function isStaticAsset(pathname) {
