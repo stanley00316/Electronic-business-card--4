@@ -1,5 +1,15 @@
 # 變更紀錄
 
+## 2026-12-27（R3 交換名片面板、私人回傳收件匣與 LINE 藍金分享）
+
+- 範圍與分工：R3，Codex 規劃與獨立驗收，Claude Code CLI 唯一修改者；本機分支 feature/card-exchange-20261227，基準 550f741；腳本與樣式版號 20261227c，快取 v1.37.40。
+- 資料庫與收件匣：supabase/migrations/20261227120000_card_returns.sql 只存兩人編號、時間與收存狀態，寄件人由登入身分決定，開 RLS、撤銷直接權限，三個函式固定 search_path=''、只授權已登入帳號，同一對人合併、每小時 20／每天 60 限頻；收件匣 list_my_received_cards(text, integer, integer) 每頁 8 筆分頁，姓名只用該語言欄（不互補、不回填舊姓名），姓名透明字不外露，草稿雙向拒絕。前端 js/cloud/card-returns.js（重新打包 cloud.js）、directory.html、css/card-inbox.css、js/pages/directory/card-inbox.js（空白顯示「未提供姓名」）。
+- 分享與訪客：card.html 交換面板（js/pages/card/share-public.js 公開欄位守則、share-line.js 藍金單張卡、share.js 面板、card-return.js 訪客加 LINE／存通訊錄／回傳確認含本人小卡與換帳號重確認）、css/card-share.css（含 .visitor-btn[hidden] 一定隱藏）、service-worker.js；有效個人 LINE 在載入淡入後以有上限重檢顯示，官方／未填／隱藏不顯示；模組缺漏有備援。README 已寫啟用、權限與停用步驟。
+- 測試檔：scripts/test-card-returns-db.mjs、tests/sql/card-returns-fixture.sql、card-returns-assertions.sql，及 tests/ 下 card-inbox、card-return-flow、card-returns-cloud、card-returns-sql、card-share-line、card-share-fallback 共 6 個 .test.mjs；package.json 新增資料庫測試指令。
+- Claude Code CLI 自測：npm test 128/128 通過、0 略過；git diff --check 通過。
+- Codex 本機獨立驗收通過（證據在 ../exchange-build-2004/）：隔離 PostgreSQL 17 跑 npm run test:card-returns:db，另測 12 次同時送僅一筆、跨帳號隔離、20／60 限頻、隱藏及草稿、105 筆 14 頁全通過；Chrome 320／390／430／1280 四寬度，模擬 LINE 單張藍金卡、取消、登入、失敗備援，QR 反解與下載，回傳確認與換帳號，公開個人 LINE 按鈕重開 10 次（9 次訪客正確顯示、1 次主人不顯示），官方／未填／隱藏三組等 3 秒後寬度仍是 0，雙語姓名留白與透明字皆正確。
+- 風險與待辦　本次已獲部署授權。Codex 核對 GitHub Pages 發布來源為 main 根目錄、LINE 分享入口指向正式 card.html，正式資料庫只套用 20261227120000_card_returns.sql 一筆。三項功能僅允許登入用戶使用，未登入查表與查收件匣均被拒絕（401）。本版由 main 發布，發布後核對網站內容。尚待 iPhone、Android 真實 LINE 跨帳號收發，未代使用者發訊息。
+
 ## 2026-12-27（R3 公開名片 A 方案直接分享與免更新橫幅）
 
 - R3，Codex 規劃，Claude Code CLI 修改，基準 046c094。修改 card.html、css/card-share.css、js/pages/card/share.js、service-worker.js、三份 tests/card-share-*.test.mjs 與 README.md，腳本和樣式版號 20261227b，快取 v1.37.39。

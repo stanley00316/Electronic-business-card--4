@@ -63,7 +63,7 @@
 <!-- Supabase JS（CDN） -->
   <script src="supabase.min.js"></script>
   <!-- QR Code 生成器 -->
-<script src="cloud.js?v=20260922b"></script>
+<script src="cloud.js?v=20261227c"></script>
   <script src="common.js?v=20260804d"></script>
   <style>
     .qr-modal { position: fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); display:none; justify-content:center; align-items:center; z-index:999; }
@@ -413,7 +413,7 @@
       line-height: 1.5;
     }
   </style>
-<link rel="stylesheet" href="css/card-share.css?v=20261227b">
+<link rel="stylesheet" href="css/card-share.css?v=20261227c">
 </head>
 
 <body class="theme-dark lang-zh">
@@ -528,21 +528,26 @@
 
     <!-- 分享名片功能 -->
     <div style="margin-top: 20px; text-align: center; display: flex; flex-direction: column; gap: 12px; align-items: center;">
-      <button class="btn btn-primary" id="openCardShare" type="button" disabled style="background-color: var(--uvaco-green); color: white; display: inline-flex; align-items: center; gap: 8px; width: auto; min-width: 160px;">
+      <button class="btn btn-primary" id="openCardShare" type="button" disabled aria-haspopup="dialog" aria-controls="cardExchange" style="background-color: var(--uvaco-green); color: white; display: inline-flex; align-items: center; gap: 8px; width: auto; min-width: 160px;">
         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
           <path d="M13.5 1a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM11 2.5a2.5 2.5 0 1 1 .603 1.628l-6.718 3.12a2.499 2.499 0 0 1 0 1.504l6.718 3.12a2.5 2.5 0 1 1-.488.876l-6.718-3.12a2.5 2.5 0 1 1 0-3.256l6.718-3.12A2.5 2.5 0 0 1 11 2.5zm-8.5 4a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zm11 5.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3z"/>
         </svg>
         <span class="lang-zh">分享名片</span>
         <span class="lang-en">Share Card</span>
       </button>
-      <!-- 分享結果提示；手機無法分享或分享出錯時，才出現「複製名片連結」讓使用者自己決定是否複製。 -->
+      <!-- 分享功能本身無法載入時，只在這裡說明原因；按下「分享名片」平常會打開下方的「交換名片」面板。 -->
       <p id="shareStatus" role="status" aria-live="polite"></p>
-      <div id="cardShareFallback" hidden>
-        <button type="button" class="btn btn-secondary" id="copyCardLink">
-          <span class="lang-zh">複製名片連結</span>
-          <span class="lang-en">Copy card link</span>
-        </button>
-        <input type="text" id="cardLinkText" readonly hidden aria-label="名片連結 Card link">
+
+      <!-- 收到名片的人可以做的事：加入 LINE 好友（名片主人公開合格的個人 LINE 才出現）、存通訊錄、回傳自己的名片。
+           名片主人看自己的名片時不顯示；文字由 js/pages/card/card-return.js 依語言填入。 -->
+      <div id="cardExchangeVisitor" class="exchange-visitor" hidden>
+        <p id="visitorTitle" class="exchange-visitor-title">與名片主人交換</p>
+        <div class="exchange-visitor-actions">
+          <a id="visitorAddLine" class="visitor-btn visitor-btn-line" target="_blank" rel="noopener noreferrer" hidden>加入 LINE 好友</a>
+          <button type="button" id="visitorSaveContact" class="visitor-btn visitor-btn-save">存至手機通訊錄</button>
+          <button type="button" id="visitorReturnCard" class="visitor-btn visitor-btn-return">回傳我的名片</button>
+        </div>
+        <p id="visitorLineNote" class="exchange-visitor-note" hidden>加入好友會在 LINE 內由你確認，不代表雙方已互加。</p>
       </div>
 
       <!-- 快速操作按鈕組 -->
@@ -647,6 +652,60 @@
   </div>
 </div>
 
+<!-- 「交換名片」面板（按「分享名片」打開）：藍金名片預覽、當面掃描的 QR Code、LINE 好友碼切換、
+     LINE 傳送名片、下載 QR，以及使用者手動選用的手機分享與複製備援。文字由 js/pages/card/share.js 依語言填入。 -->
+<dialog id="cardExchange" class="card-exchange" aria-labelledby="exchangeHeading" aria-describedby="exchangeStatus">
+  <div class="exchange-sheet">
+    <header class="exchange-head">
+      <h2 id="exchangeHeading">交換名片</h2>
+      <button type="button" id="exchangeClose" class="exchange-close" aria-label="關閉">×</button>
+    </header>
+    <div class="exchange-art">
+      <span class="exchange-star" aria-hidden="true">✦</span>
+      <span class="exchange-platform" id="exchangePlatform"></span>
+      <strong class="exchange-name" id="exchangeName"></strong>
+      <span class="exchange-title" id="exchangeTitle" hidden></span>
+      <span class="exchange-company" id="exchangeCompany" hidden></span>
+    </div>
+    <div class="exchange-switch">
+      <button type="button" id="exchangeShowCard" aria-pressed="true">名片 QR</button>
+      <button type="button" id="exchangeShowLine" aria-pressed="false" hidden>LINE 好友碼</button>
+    </div>
+    <figure class="exchange-qr">
+      <div id="exchangeQr" class="exchange-qr-box" role="img" aria-label="電子名片 QR Code"></div>
+      <figcaption id="exchangeQrCaption"></figcaption>
+    </figure>
+    <button type="button" id="exchangeQrRetry" class="exchange-secondary" hidden>重新產生 QR Code</button>
+    <div class="exchange-actions">
+      <button type="button" id="exchangeLine" class="exchange-line">LINE 傳送名片</button>
+      <button type="button" id="exchangeDownload" class="exchange-secondary" disabled>下載 QR Code</button>
+      <button type="button" id="exchangeNative" class="exchange-secondary">用其他 App 分享連結</button>
+    </div>
+    <p id="exchangeStatus" class="exchange-status" role="status" aria-live="polite"></p>
+    <!-- 手機無法分享或分享出錯時，才出現「複製名片連結」讓使用者自己決定是否複製。 -->
+    <div id="cardShareFallback" hidden>
+      <button type="button" class="exchange-secondary" id="copyCardLink">
+        <span class="lang-zh">複製名片連結</span>
+        <span class="lang-en">Copy card link</span>
+      </button>
+      <input type="text" id="cardLinkText" readonly hidden aria-label="名片連結 Card link">
+    </div>
+  </div>
+</dialog>
+
+<!-- 「回傳我的名片」確認視窗：先說明會把誰的公開名片回傳給誰，按「確認回傳」才送出。內容由 js/pages/card/card-return.js 產生。 -->
+<dialog id="cardReturn" class="card-return" aria-labelledby="returnHeading" aria-describedby="returnBody">
+  <div class="exchange-sheet">
+    <header class="exchange-head">
+      <h2 id="returnHeading">回傳我的名片</h2>
+      <button type="button" id="returnClose" class="exchange-close" aria-label="關閉">×</button>
+    </header>
+    <div id="returnBody" class="return-body"></div>
+    <p id="returnStatus" class="exchange-status" role="status" aria-live="polite"></p>
+    <div id="returnActions" class="return-actions"></div>
+  </div>
+</dialog>
+
 <!-- 底部導航欄 -->
 <nav class="bottom-nav">
   <a href="#" class="nav-item primary active" id="navMyCard" onclick="gotoMyCard(event)">
@@ -718,7 +777,8 @@ function loadQRCodeScript() {
     s.src = UVACO_QRCODE_SCRIPT;
     s.async = true;
     s.onload = function () { resolve(); };
-    s.onerror = function () { reject(new Error('QRCode script failed')); };
+    // 下載失敗時清掉這次記錄，讓「重新產生 QR Code」可以真的再下載一次。
+    s.onerror = function () { __uvacoQrLibPromise = null; s.remove(); reject(new Error('QRCode script failed')); };
     document.head.appendChild(s);
   });
   return __uvacoQrLibPromise;
@@ -1484,10 +1544,11 @@ async function renderContactPreview(contactId) {
 
 document.addEventListener('DOMContentLoaded', function () {
   (async function () {
-    // 舊版分享留下的 LINE 登入返回資料一律安靜清掉，不重新送出，也不會被帶到 QR 或聯絡人檔案。
-    clearCardShareReturnParams();
     // 分享模組下載失敗時，仍可正常讀取名片與 NFC。
     const shareFlow = getCardShareFlow();
+    // 「LINE 傳送名片」登入返回：先讓 LINE 元件讀完一次性登入資料並清成乾淨網址，只準備提示，不會自動選人或送出。
+    // 分享模組沒載入時，改為安靜清掉這些參數，不會被帶到 QR 或聯絡人檔案。
+    const returnNotice = await resumeCardShareLogin(shareFlow);
     initLineBrowserBanner();
     const params = new URLSearchParams(window.location.search || '');
     let userId = params.get('id');
@@ -1673,8 +1734,11 @@ document.addEventListener('DOMContentLoaded', function () {
         cardUrl: window.location.href.split('#')[0]
       };
       refreshVCardLink();
-      if (shareFlow) shareFlow.ready();
+      if (shareFlow) shareFlow.ready(returnNotice);
       else enableCardShareUnavailableNotice();
+      // 收到名片的人可用的「加入 LINE 好友／存通訊錄／回傳我的名片」；模組沒載入時名片照常。
+      const returnFlow = getCardReturnFlow();
+      if (returnFlow) returnFlow.ready();
     } catch (e) {
       console.error(e);
       alert('載入失敗，請稍後再試');
@@ -1719,7 +1783,39 @@ function getCardShareFlow() {
   }
 }
 
-// 清掉舊版分享（LINE 登入返回）留在網址上的資料，避免被帶進 QR Code 或外部瀏覽器連結；一般網址不動。
+// 安全取得 LINE 傳送模組與收件者回傳模組；沒下載成功或執行中斷時回傳 null。
+function getCardShareLine() {
+  try {
+    return typeof cardShareLine !== 'undefined' && cardShareLine ? cardShareLine : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function getCardReturnFlow() {
+  try {
+    return typeof cardReturnFlow !== 'undefined' && cardReturnFlow ? cardReturnFlow : null;
+  } catch (e) {
+    return null;
+  }
+}
+
+// LINE 登入返回時：分享模組可用就交給它完成登入並清網址（只回傳提示種類）；否則安靜清掉參數。
+async function resumeCardShareLogin(shareFlow) {
+  const line = shareFlow ? getCardShareLine() : null;
+  if (line && typeof line.resume === 'function') {
+    try {
+      return await line.resume();
+    } catch (e) {
+      clearCardShareReturnParams();
+      return '';
+    }
+  }
+  clearCardShareReturnParams();
+  return '';
+}
+
+// 清掉 LINE 登入返回留在網址上的資料，避免被帶進 QR Code 或外部瀏覽器連結；一般網址不動。
 function clearCardShareReturnParams() {
   const url = new URL(window.location.href);
   if (url.searchParams.get('shareLine') !== '1' && !url.searchParams.has('liff.state')) return;
@@ -2243,6 +2339,10 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 </script>
 
-<script src="js/pages/card/share.js?v=20261227b"></script>
+<!-- 交換名片：公開資料守門員 → LINE 傳送 → 交換面板 → 收件者回傳。任一個下載失敗，名片其他功能照常。 -->
+<script src="js/pages/card/share-public.js?v=20261227c"></script>
+<script src="js/pages/card/share-line.js?v=20261227c"></script>
+<script src="js/pages/card/share.js?v=20261227c"></script>
+<script src="js/pages/card/card-return.js?v=20261227c"></script>
 </body>
 </html>

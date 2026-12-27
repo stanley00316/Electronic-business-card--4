@@ -1,0 +1,44 @@
+/* 通訊錄頁「收到的名片」小區專用樣式：全部限定在 #cardInbox 底下，不影響原本的搜尋、篩選與好友清單。 */
+#cardInbox {
+  box-sizing: border-box; width: 100%; margin: 0 0 20px; padding: 14px 16px 16px;
+  border: 1px solid rgba(255, 255, 255, .12); border-radius: 16px;
+  background: rgba(255, 255, 255, .04); color: inherit; line-height: 1.5;
+}
+body.theme-light #cardInbox { border-color: #d7dde8; background: #fff; }
+#cardInbox [hidden] { display: none !important; }
+#cardInbox .card-inbox-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+#cardInbox h2 { margin: 0; font-size: 17px; font-weight: 700; }
+#cardInbox .card-inbox-note { margin: 4px 0 10px; font-size: 13px; opacity: .75; }
+#cardInbox .card-inbox-tabs { display: inline-flex; gap: 6px; }
+#cardInbox button, #cardInbox a.card-inbox-open {
+  box-sizing: border-box; min-height: 40px; padding: 6px 12px; border-radius: 10px;
+  border: 1px solid rgba(148, 163, 184, .45); background: transparent; color: inherit;
+  font: inherit; font-size: 14px; cursor: pointer; text-decoration: none;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+#cardInbox button[aria-pressed="true"] { background: #1765dc; border-color: #1765dc; color: #fff; }
+#cardInbox button:disabled { opacity: .55; cursor: default; }
+#cardInbox button:focus-visible, #cardInbox a:focus-visible { outline: 3px solid #1765dc; outline-offset: 2px; }
+#cardInbox .card-inbox-status { margin: 8px 0 0; font-size: 14px; }
+#cardInbox .card-inbox-status:empty { display: none; }
+#cardInbox .card-inbox-retry { margin-top: 8px; }
+/* 收到很多張時清單限制約 40% 螢幕高度、內部捲動，不把下方通訊錄擠到很遠；沒資料時不佔空間。 */
+#cardInbox ul {
+  list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px;
+  max-height: 40vh; overflow-y: auto; overscroll-behavior: contain;
+}
+#cardInbox ul:empty { display: none; }
+#cardInbox .card-inbox-pager { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 10px; }
+#cardInbox .card-inbox-page { font-size: 13px; opacity: .8; min-width: 4em; text-align: center; }
+#cardInbox .card-inbox-jump { display: inline-block; margin-top: 8px; font-size: 13px; color: inherit; opacity: .8; }
+#cardInbox li {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, .05);
+}
+body.theme-light #cardInbox li { background: #f3f6fb; }
+#cardInbox .card-inbox-who { min-width: 0; flex: 1 1 160px; }
+/* 姓名可能很長：自動換行，不撐破手機寬度。 */
+#cardInbox .card-inbox-name { font-weight: 700; overflow-wrap: anywhere; }
+#cardInbox .card-inbox-date { font-size: 12px; opacity: .7; }
+#cardInbox .card-inbox-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+#cardInbox .card-inbox-remove { color: #f87171; }

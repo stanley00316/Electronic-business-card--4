@@ -1,14 +1,147 @@
-/* 只用在公開名片頁「分享名片」按鈕下方的提示與備援複製區，不影響其他頁面。 */
+/* 只用在公開名片頁的「交換名片」面板、回傳確認視窗與訪客按鈕組，全部限定在各自的 id 底下，
+   不受名片主題配色影響，也不影響其他頁面。藍金預覽與 js/pages/card/share-line.js 送出的 LINE 卡片同一層級。 */
+
+/* 分享功能無法載入時的說明文字（在「分享名片」按鈕下方）。 */
 #shareStatus { margin: 0; max-width: 320px; font-size: 14px; line-height: 1.5; text-align: center; }
 #shareStatus:empty { display: none; }
-#cardShareFallback { display: flex; flex-direction: column; align-items: center; gap: 8px; width: min(320px, 100%); }
+
+/* ── 面板外框：手機從底部滑出、可捲動；寬螢幕置中。 ── */
+#cardExchange, #cardReturn {
+  box-sizing: border-box; width: min(420px, 100vw); max-width: 100vw; max-height: 92vh; max-height: 92dvh;
+  margin: auto; padding: 0; border: none; border-radius: 22px; overflow: auto; overscroll-behavior: contain;
+  background: #ffffff; color: #112442; text-align: left; line-height: 1.5;
+  box-shadow: 0 20px 72px rgba(3, 16, 40, .35);
+}
+#cardExchange::backdrop, #cardReturn::backdrop { background: rgba(3, 16, 40, .66); }
+#cardExchange [hidden], #cardReturn [hidden] { display: none !important; }
+@media (max-width: 480px) {
+  #cardExchange, #cardReturn { margin: auto 0 0; width: 100vw; border-radius: 20px 20px 0 0; }
+}
+#cardExchange .exchange-sheet, #cardReturn .exchange-sheet {
+  box-sizing: border-box; padding: 14px 18px calc(18px + env(safe-area-inset-bottom, 0px));
+}
+#cardExchange .exchange-head, #cardReturn .exchange-head {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px;
+}
+#cardExchange h2, #cardReturn h2 { margin: 0; font-size: 18px; font-weight: 700; color: #112442; }
+#cardExchange .exchange-close, #cardReturn .exchange-close {
+  flex: 0 0 auto; width: 44px; height: 44px; border: none; border-radius: 12px; background: transparent;
+  color: #112442; font: 26px/1 sans-serif; cursor: pointer;
+}
+
+/* ── 藍金名片預覽：深海軍藍到寶藍漸層、左上細小星芒、右上淡灰藍平台小字、右下細金弧線。 ── */
+#cardExchange .exchange-art, #cardReturn .exchange-art {
+  position: relative; overflow: hidden; isolation: isolate; display: flex; flex-direction: column;
+  min-height: 150px; padding: 18px 20px 22px; border-radius: 16px;
+  background: linear-gradient(135deg, #061939 0%, #0d2a6e 48%, #174edc 100%); color: #ffffff;
+  overflow-wrap: anywhere; box-shadow: inset 0 0 0 1px rgba(255, 220, 145, .18);
+}
+#cardExchange .exchange-art::after, #cardReturn .exchange-art::after {
+  content: ""; position: absolute; z-index: -1; right: -96px; bottom: -132px; width: 220px; height: 220px;
+  border: 1px solid #f5cf81; border-radius: 50%; opacity: .85; pointer-events: none;
+}
+#cardExchange .exchange-star, #cardReturn .exchange-star { position: absolute; top: 12px; left: 14px; font-size: 11px; line-height: 1; color: #ffdc91; }
+/* 平台小字：9～10px 常規灰藍，不是金色大字；只是平台說明，不是任職公司。 */
+#cardExchange .exchange-platform, #cardReturn .exchange-platform {
+  position: absolute; top: 10px; right: 14px; max-width: 60%; font-size: 9.5px; font-weight: 400;
+  line-height: 1.4; color: #9fb0cf; letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+/* 姓名、職稱、公司只佔左側約八成，右側留給金弧；長字自動換行不壓線。 */
+#cardExchange .exchange-name, #cardExchange .exchange-title, #cardExchange .exchange-company,
+#cardReturn .exchange-name, #cardReturn .exchange-title, #cardReturn .exchange-company { display: block; max-width: 80%; }
+#cardExchange .exchange-name, #cardReturn .exchange-name { margin-top: 22px; font-size: clamp(19px, 5.6vw, 23px); font-weight: 700; line-height: 1.25; color: #ffffff; }
+#cardExchange .exchange-title, #cardReturn .exchange-title { margin-top: 8px; font-size: 14px; font-weight: 700; color: #ffdc91; }
+#cardExchange .exchange-company, #cardReturn .exchange-company { margin-top: 4px; font-size: 13.5px; font-weight: 500; color: #ffffff; }
+
+/* ── 名片 QR／LINE 好友碼切換與 QR 顯示區。 ── */
+#cardExchange .exchange-switch { display: flex; gap: 8px; margin: 14px 0 10px; }
+#cardExchange button {
+  box-sizing: border-box; min-height: 46px; padding: 8px 12px; border-radius: 12px; border: none;
+  font: inherit; font-size: 15px; font-weight: 700; cursor: pointer;
+}
+#cardExchange .exchange-switch button { flex: 1 1 0; min-width: 0; background: #edf2f9; color: #112442; }
+#cardExchange .exchange-switch button[aria-pressed="true"] { background: #112442; color: #ffffff; }
+#cardExchange .exchange-qr { margin: 0; text-align: center; }
+#cardExchange .exchange-qr-box {
+  box-sizing: border-box; display: flex; align-items: center; justify-content: center;
+  width: min(232px, 100%); min-height: 232px; margin: 0 auto; padding: 16px; border-radius: 16px;
+  background: #ffffff; box-shadow: 0 0 0 1px #d7dde8;
+}
+#cardExchange .exchange-qr-box img, #cardExchange .exchange-qr-box canvas { max-width: 100%; height: auto; }
+#cardExchange figcaption { margin-top: 8px; font-size: 13px; color: #364968; }
+
+/* ── 動作按鈕：全寬直排，手指好按。 ── */
+#cardExchange .exchange-actions { display: grid; gap: 8px; margin-top: 14px; }
+#cardExchange .exchange-line { width: 100%; background: #087945; color: #ffffff; }
+#cardExchange .exchange-secondary { width: 100%; background: #edf2f9; color: #112442; }
+#cardExchange button:disabled { opacity: .55; cursor: default; }
+#cardExchange button:focus-visible, #cardReturn button:focus-visible { outline: 3px solid #1765dc; outline-offset: 2px; }
+#cardExchange .exchange-status, #cardReturn .exchange-status { margin: 12px 0 0; font-size: 14px; color: #364968; }
+#cardExchange .exchange-status:empty, #cardReturn .exchange-status:empty { display: none; }
+
+/* 手機無法分享時才出現的備援複製區；長網址不撐破版面。 */
+#cardShareFallback { display: flex; flex-direction: column; align-items: stretch; gap: 8px; margin-top: 10px; }
 #cardShareFallback[hidden], #cardLinkText[hidden] { display: none !important; }
-#copyCardLink { display: inline-flex; align-items: center; justify-content: center; width: auto; min-width: 160px; min-height: 44px; }
-#copyCardLink:focus-visible, #cardLinkText:focus-visible { outline: 3px solid #1765dc; outline-offset: 2px; }
-/* 複製不了時才出現，讓使用者長按手動複製；長網址不撐破版面。 */
 #cardLinkText {
   box-sizing: border-box; width: 100%; min-height: 44px; padding: 8px 10px;
-  border: 1px solid #9aa8bd; border-radius: 8px; background: white; color: #112442; font-size: 14px;
+  border: 1px solid #9aa8bd; border-radius: 8px; background: #ffffff; color: #112442; font-size: 14px;
 }
+#cardLinkText:focus-visible { outline: 3px solid #1765dc; outline-offset: 2px; }
+
+/* ── 回傳確認視窗。 ── */
+#cardReturn .return-body p { margin: 0 0 10px; font-size: 15px; color: #112442; overflow-wrap: anywhere; }
+#cardReturn .return-body .return-question { font-size: 16px; font-weight: 700; }
+#cardReturn .return-body .return-note { font-size: 13px; color: #364968; }
+#cardReturn .return-actions { display: grid; gap: 8px; margin-top: 12px; }
+#cardReturn .return-actions button {
+  box-sizing: border-box; width: 100%; min-height: 46px; padding: 8px 12px; border-radius: 12px; border: none;
+  font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; background: #edf2f9; color: #112442;
+}
+#cardReturn .return-actions .return-primary { background: #1765dc; color: #ffffff; }
+#cardReturn .return-actions button:disabled { opacity: .55; cursor: default; }
+/* 確認視窗裡的本人小卡：同一套藍金卡面，只是矮一點。 */
+#cardReturn .exchange-art.return-art { min-height: 112px; margin-bottom: 12px; padding: 14px 18px 16px; }
+#cardReturn .return-art .exchange-name { margin-top: 18px; font-size: 19px; }
+#cardReturn .return-self-link { display: inline-block; margin: 0 0 10px; font-size: 14px; color: #1765dc; text-decoration: underline; }
+#cardReturn .return-self-link:focus-visible { outline: 3px solid #1765dc; outline-offset: 2px; }
+
+/* 矮螢幕（例如 320×645）：縮小交換面板的垂直間距，第一眼就看得到「用 LINE 傳送名片」，QR 仍保留可掃的留白。 */
+@media (max-height: 700px) {
+  #cardExchange .exchange-sheet { padding-top: 8px; }
+  #cardExchange .exchange-head { margin-bottom: 6px; }
+  #cardExchange .exchange-close { width: 40px; height: 40px; }
+  #cardExchange .exchange-art { min-height: 0; padding: 12px 16px 14px; }
+  #cardExchange .exchange-name { margin-top: 14px; font-size: 19px; }
+  #cardExchange .exchange-switch { margin: 8px 0 6px; }
+  #cardExchange .exchange-switch button { min-height: 40px; }
+  #cardExchange .exchange-qr-box { width: min(176px, 100%); min-height: 176px; padding: 12px; }
+  #cardExchange figcaption { margin-top: 4px; font-size: 12px; }
+  #cardExchange .exchange-actions { margin-top: 8px; gap: 6px; }
+}
+
+/* ── 訪客按鈕組（在「分享名片」下方）。 ── */
+#cardExchangeVisitor { box-sizing: border-box; width: min(360px, 100%); text-align: center; }
+#cardExchangeVisitor[hidden] { display: none !important; }
+#cardExchangeVisitor .exchange-visitor-title { margin: 4px 0 8px; font-size: 14px; font-weight: 700; }
+/* 沒有個人 LINE 時「加入 LINE 好友」設了 hidden，必須真的消失，不留空按鈕。 */
+#cardExchangeVisitor [hidden] { display: none !important; }
+/* 訪客三鈕：統一寬度直排、手指好按；用自己的樣式，不受舊 .btn 的 !important 變色影響，深淺色主題都清楚。 */
+#cardExchangeVisitor .exchange-visitor-actions { display: flex; flex-direction: column; align-items: stretch; gap: 8px; }
+#cardExchangeVisitor .visitor-btn {
+  box-sizing: border-box !important; display: flex !important; align-items: center !important; justify-content: center !important;
+  width: 100% !important; min-height: 46px !important; margin: 0 !important; padding: 10px 14px !important;
+  border-radius: 12px !important; border: 1px solid transparent !important; box-shadow: none !important;
+  font: inherit !important; font-size: 15px !important; font-weight: 700 !important; line-height: 1.3 !important;
+  text-decoration: none !important; cursor: pointer !important; opacity: 1 !important;
+}
+#cardExchangeVisitor .visitor-btn-line { background: #087945 !important; color: #ffffff !important; border-color: #087945 !important; }
+#cardExchangeVisitor .visitor-btn-save { background: #1765dc !important; color: #ffffff !important; border-color: #1765dc !important; }
+#cardExchangeVisitor .visitor-btn-return { background: #ffffff !important; color: #112442 !important; border-color: #112442 !important; }
+#cardExchangeVisitor .visitor-btn:focus-visible { outline: 3px solid #ffdc91 !important; outline-offset: 2px !important; }
+#cardExchangeVisitor .exchange-visitor-note { margin: 8px 0 0; font-size: 12px; opacity: .8; }
+
 /* 公開名片一律直接使用最新版，不顯示其他頁共用的「已有新版可使用」橫幅（保險用，快取程式本來就不會對名片頁送這個通知）。 */
 #uvacoSwUpdateToast { display: none !important; }
+
+/* 訪客按鈕被隱藏（例如沒有 LINE 好友連結）時一定不顯示：放在最後並提高優先序，蓋過上方 .visitor-btn 的 display:flex。 */
+#cardExchangeVisitor .visitor-btn[hidden] { display: none !important; }

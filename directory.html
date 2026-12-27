@@ -16,7 +16,8 @@
 <link rel="apple-touch-icon" href="icon-192.svg">
 <!-- Supabase JS（CDN） -->
 <script src="supabase.min.js"></script>
-<script src="cloud.js?v=20260922b"></script>
+<script src="cloud.js?v=20261227c"></script>
+<link rel="stylesheet" href="css/card-inbox.css?v=20261227c">
 <style>
   
   /* 通訊錄頁面：隱藏 top-bar（語言/主題切換移到設定頁） */
@@ -147,6 +148,28 @@
         </button>
       </div>
     </div>
+
+    <!-- 收到的名片：別人回傳給我的私人收件匣（只有本人看得到）。文字與清單由 js/pages/directory/card-inbox.js 填入，
+         這一區失敗或尚未啟用時只影響自己，不影響下方搜尋結果與手動好友。 -->
+    <section id="cardInbox" class="card-inbox" aria-labelledby="cardInboxTitle">
+      <div class="card-inbox-head">
+        <h2 id="cardInboxTitle">收到的名片</h2>
+        <div class="card-inbox-tabs">
+          <button type="button" id="cardInboxTabNew" aria-pressed="true">新收到</button>
+          <button type="button" id="cardInboxTabSaved" aria-pressed="false">已收存</button>
+        </div>
+      </div>
+      <p class="card-inbox-note"></p>
+      <p id="cardInboxStatus" class="card-inbox-status" role="status" aria-live="polite"></p>
+      <button type="button" id="cardInboxRetry" class="card-inbox-retry" hidden>重試</button>
+      <ul id="cardInboxList"></ul>
+      <nav class="card-inbox-pager" id="cardInboxPager" aria-label="收到的名片分頁" hidden>
+        <button type="button" id="cardInboxPrev">上一頁</button>
+        <span id="cardInboxPage" class="card-inbox-page"></span>
+        <button type="button" id="cardInboxNext">下一頁</button>
+      </nav>
+      <a class="card-inbox-jump" id="cardInboxJump" href="#directoryResults">前往通訊錄名單</a>
+    </section>
 
     <!-- 結果標題 -->
     <div class="directory-results-header">
@@ -429,6 +452,7 @@
 <script src="common.js?v=20260804d"></script>
 <script src="js/pages/directory/directory-a.js?v=20260922a"></script>
 <script src="js/pages/directory/directory-b.js?v=20260922a"></script>
+<script src="js/pages/directory/card-inbox.js?v=20261227c"></script>
 
 </body>
 </html>

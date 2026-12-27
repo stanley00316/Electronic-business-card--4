@@ -106,6 +106,12 @@ import {
 } from './compliance-export-diag.js';
 import { isAdmin } from './admin-roles.js';
 import {
+  getMyCardReturnIdentity,
+  returnMyCard,
+  getReceivedCards,
+  setReceivedCardStatus
+} from './card-returns.js';
+import {
   getMySubscription,
   createMySubscription,
   getSubscriptionEndDate,
@@ -191,6 +197,12 @@ window.UVACO_CLOUD = {
   addMyContact,
   deleteMyContact,
   getMyContactById,
+
+  // 私人名片回傳與收件匣（只有登入者本人可用）
+  getMyCardReturnIdentity,
+  returnMyCard,
+  getReceivedCards,
+  setReceivedCardStatus,
 
   getCardByNfcId,
   getVCardUrl,
