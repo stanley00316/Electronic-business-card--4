@@ -1,17 +1,13 @@
 // 公開名片的「分享名片」按鈕：打開行動優先的「交換名片」面板。
 // 面板內容：藍金名片預覽、當面掃描用的 QR Code（可切換成名片主人的 LINE 好友碼）、
-// 「LINE 傳送名片」、下載 QR Code，以及使用者手動選用的「用其他 App 分享連結」（手機原生分享）與複製備援。
+// 下載 QR Code，以及使用者手動選用的「用其他 App 分享連結」（手機原生分享）與複製備援。
 // QR Code 由瀏覽器本機的 qrcodejs 產生，內容絕不送到外部 QR 網站；所有文字都用 textContent，不插入 HTML。
-// 需要先載入 share-public.js（公開資料守門員）與 share-line.js（LINE 傳送）。
+// 需要先載入 share-public.js（公開資料守門員）。不載入、也不呼叫任何 LINE 傳送元件。
 const cardShareFlow = (() => {
   // share-public.js 沒載入：回 null 交給頁面原本的備援，不讓頁面出錯。
   let pub = null;
   try { pub = typeof cardSharePublic === 'object' ? cardSharePublic : null; } catch { pub = null; }
   if (!pub) return null;
-  // 只有 share-line.js 沒載入：停用「LINE 傳送名片」並說明，QR 與手機分享照常可用。
-  let lineApi = null;
-  try { lineApi = typeof cardShareLine === 'object' ? cardShareLine : null; } catch { lineApi = null; }
-  const line = lineApi || { enabled: false, missing: true, send: async () => 'load_failed' };
   const byId = id => document.getElementById(id);
   const trigger = byId('openCardShare');
   const dialog = byId('cardExchange');
@@ -20,13 +16,13 @@ const cardShareFlow = (() => {
     platform: byId('exchangePlatform'), name: byId('exchangeName'), title: byId('exchangeTitle'), company: byId('exchangeCompany'),
     showCard: byId('exchangeShowCard'), showLine: byId('exchangeShowLine'),
     qr: byId('exchangeQr'), caption: byId('exchangeQrCaption'), qrRetry: byId('exchangeQrRetry'),
-    line: byId('exchangeLine'), download: byId('exchangeDownload'), native: byId('exchangeNative'),
+    download: byId('exchangeDownload'), native: byId('exchangeNative'),
     status: byId('exchangeStatus'), fallback: byId('cardShareFallback'), copy: byId('copyCardLink'), linkText: byId('cardLinkText')
   };
   const t = pub.translate;
 
-  // data：開面板當下固定的公開資料（預覽、QR 與 LINE 訊息都用同一份）。
-  // generation：每次開／關面板都加一，晚到的 QR 或 LINE 結果就不會蓋到新畫面。
+  // data：開面板當下固定的公開資料（預覽與 QR 都用同一份）。
+  // generation：每次開／關面板都加一，晚到的 QR 結果就不會蓋到新畫面。
   let data = null;
   let lineUrl = '';
   let mode = 'card';
@@ -36,7 +32,6 @@ const cardShareFlow = (() => {
   let restoreFocus = null;
   let sharing = false;
   let copying = false;
-  let lineBusy = false;
 
   function say(zh, en) {
     el.status.textContent = zh ? t(zh, en) : '';
@@ -73,7 +68,6 @@ const cardShareFlow = (() => {
     el.showCard.textContent = t('名片 QR', 'Card QR');
     el.showLine.textContent = t('LINE 好友碼', 'LINE friend QR');
     el.qrRetry.textContent = t('重新產生 QR Code', 'Try QR Code again');
-    el.line.textContent = t('LINE 傳送名片', 'Send card via LINE');
     el.download.textContent = t('下載 QR Code', 'Download QR Code');
     el.native.textContent = t('用其他 App 分享連結', 'Share link with another app');
   }
@@ -136,7 +130,7 @@ const cardShareFlow = (() => {
     renderQr();
   }
 
-  function open(notice) {
+  function open() {
     if (dialog.open) return;
     const snap = pub.snapshot();
     if (!snap) {
@@ -152,22 +146,16 @@ const cardShareFlow = (() => {
     paintLabels();
     paintArt();
     paintMode();
-    el.line.disabled = !line.enabled || lineBusy;
     say('');
-    if (line.missing) say('LINE 傳送元件沒有載入，請確認網路後重新整理；QR Code 與其他分享方式仍可使用。',
-      'LINE sending did not load. Check your connection and reload; the QR Code and other options still work.');
-    else if (!line.enabled) say('LINE 傳送尚未設定，可先使用 QR Code 或其他分享方式。', 'LINE sending is not set up yet. Use the QR Code or other options.');
-    else if (notice === 'choose') say('已登入 LINE。請再按一次「LINE 傳送名片」選擇好友。', 'Signed in to LINE. Tap “Send card via LINE” again to choose friends.');
-    else if (notice === 'retry') say('LINE 登入沒有完成。可再按「LINE 傳送名片」重試，或改用其他方式。', 'LINE login was not completed. Tap “Send card via LINE” to retry, or use another option.');
     dialog.showModal();
     renderQr();
   }
 
   // 名片剛載入時會淡入，第一幀完全透明。等淡入完成才讀取可見的姓名、職稱與公司。
-  function openWhenSettled(notice) {
+  function openWhenSettled() {
     const fade = byId('previewCard')?.getAnimations?.().find(animation => animation.animationName === 'slideCard');
-    if (!fade) return open(notice);
-    const done = () => open(notice);
+    if (!fade) return open();
+    const done = () => open();
     fade.finished.then(done, done);
   }
 
@@ -276,52 +264,7 @@ const cardShareFlow = (() => {
     link.remove();
   }
 
-  // 要離開本頁去 LINE 登入前：「留下資料」還有沒送出的內容就先問，避免草稿丟失。
-  function beforeLeave() {
-    if (!pub.hasUnsentLead()) return true;
-    return window.confirm(t('「留下資料」還有沒送出的內容，前往 LINE 登入會離開本頁，內容可能不會保留。確定要前往嗎？',
-      'You have unsent text in “Contact Me”. LINE login leaves this page and it may be lost. Continue?'));
-  }
-
-  const lineMessages = {
-    sent: ['名片已用 LINE 傳送。', 'Card sent via LINE.'],
-    cancelled: ['沒有送出（已取消）。可再按一次選擇好友。', 'Nothing was sent (cancelled). Tap again to choose friends.'],
-    login_redirect: ['正在前往 LINE 登入，回來後請再按一次「LINE 傳送名片」。', 'Opening LINE login. When you return, tap “Send card via LINE” again.'],
-    login_cancelled: ['已取消前往 LINE 登入，沒有送出。', 'LINE login was cancelled. Nothing was sent.'],
-    login_required: ['LINE 尚未登入，請重新開啟 LINE 後再試，或改用其他方式。', 'LINE is not signed in. Reopen LINE and try again, or use another option.'],
-    unsupported: ['這個 LINE 版本無法選擇好友，請更新 LINE 後再試，或改用其他方式。', 'This LINE version cannot choose friends. Update LINE and retry, or use another option.'],
-    load_failed: ['無法下載 LINE 傳送元件，請確認網路後再按一次重試。', 'Could not load LINE sending. Check your connection and tap again.'],
-    failed: ['LINE 傳送沒有完成，請再按一次重試，或改用其他方式。', 'LINE sending did not finish. Tap again to retry, or use another option.'],
-    disabled: ['LINE 傳送尚未設定，可先使用 QR Code 或其他分享方式。', 'LINE sending is not set up yet. Use the QR Code or other options.']
-  };
-
-  // 「LINE 傳送名片」：只在使用者按下時才啟動；處理中再按不會重複送。
-  async function shareLine() {
-    if (lineBusy) return;
-    const turn = generation;
-    if (!stillValid(turn)) return invalidate();
-    lineBusy = true;
-    el.line.disabled = true;
-    el.line.setAttribute('aria-busy', 'true');
-    hideFallback();
-    say('正在開啟 LINE…', 'Opening LINE…');
-    let code;
-    try {
-      code = await line.send(data, () => stillValid(turn), beforeLeave);
-    } catch {
-      code = 'failed';
-    } finally {
-      lineBusy = false;
-      el.line.removeAttribute('aria-busy');
-      el.line.disabled = !line.enabled;
-    }
-    if (turn !== generation || !dialog.open) return;
-    if (code === 'stale') return invalidate();
-    const text = lineMessages[code] || lineMessages.failed;
-    say(text[0], text[1]);
-  }
-
-  // 關閉（× 按鈕或鍵盤 Esc）：作廢進行中的 QR／LINE 回報，把焦點還給原本的按鈕。
+  // 關閉（× 按鈕或鍵盤 Esc）：作廢進行中的 QR 回報，把焦點還給原本的按鈕。
   dialog.addEventListener('close', () => {
     generation++;
     qrTurn++;
@@ -345,14 +288,11 @@ const cardShareFlow = (() => {
   el.native.onclick = shareNative;
   el.copy.onclick = copy;
   el.download.onclick = download;
-  el.line.onclick = shareLine;
 
-  // 名片資料載入完成後才開放按鈕；不公開、停用、草稿或網址不符時維持停用。
-  // notice 是 LINE 登入返回的提示：只重新打開面板並說明，不會自動選人或送出。
+  // 名片資料載入完成後才開放按鈕；不公開、停用、草稿或網址不符時維持停用。不會自動打開面板。
   return {
-    ready(notice) {
+    ready() {
       trigger.disabled = !pub.cardId();
-      if (notice && !trigger.disabled) openWhenSettled(notice);
     }
   };
 })();

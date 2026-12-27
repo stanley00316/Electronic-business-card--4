@@ -1,6 +1,6 @@
 // 數位身分平台 - Service Worker
 // 版本號：每次更新資源時需要更新此版本
-const CACHE_VERSION = 'v1.37.40';
+const CACHE_VERSION = 'v1.37.41';
 const CACHE_NAME = `digital-identity-${CACHE_VERSION}`;
 
 // 公開名片頁：只認本專案資料夾裡的 card.html，不碰同網域的其他專案。
@@ -20,10 +20,9 @@ const STATIC_ASSETS = [
   './edit.html',
   './card.html',
   // 交換名片與收到的名片：只快取程式與樣式外殼，不含任何名片資料或登入憑證。
-  './css/card-share.css?v=20261227c',
+  './css/card-share.css?v=20261228a',
   './js/pages/card/share-public.js?v=20261227c',
-  './js/pages/card/share-line.js?v=20261227c',
-  './js/pages/card/share.js?v=20261227c',
+  './js/pages/card/share.js?v=20261228a',
   './js/pages/card/card-return.js?v=20261227c',
   './cloud.js?v=20261227c',
   './directory.html',

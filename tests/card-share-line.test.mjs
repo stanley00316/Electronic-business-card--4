@@ -3,12 +3,11 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-// 交換名片面板：分享名片 → 面板（藍金預覽、本機 QR、LINE 好友碼、LINE 傳送、手動選用的手機分享與複製）。
+// 交換名片面板：分享名片 → 面板（藍金預覽、本機 QR、LINE 好友碼、手動選用的手機分享與複製）。
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8');
 const publicJs = read('js/pages/card/share-public.js');
-const lineJs = read('js/pages/card/share-line.js');
 const panelJs = read('js/pages/card/share.js');
-const source = [publicJs, lineJs, panelJs].join('\n');
+const source = [publicJs, panelJs].join('\n');
 const endpoint = 'https://stanley00316.github.io/Electronic-business-card--4/card.html';
 const PLATFORM = '平台由曜鼎科技提供';
 const a = '11111111-1111-4111-8111-111111111111';
@@ -52,12 +51,12 @@ function dialogElement() {
 
 // 模擬整個名片頁：所有外部出口（手機分享、剪貼簿、LINE、QR 元件、跳窗、換頁）都換成記錄器，不真的連線。
 function page({ id = a, search, en = false, context: patch = {}, share = 'success', canShare, clipboard = 'ok',
-  execCommand = false, lineLinks = [], qr = 'ok', sdk = {}, failLoad = false, lead = '', confirmAnswer = true, omit = '' } = {}) {
-  const calls = { shares: [], copied: [], exec: 0, qr: [], scripts: [], sent: [], login: [], confirms: [], leaks: [], replaced: [] };
-  const state = { en, share, clipboard, execCommand, qr, failLoad, confirmAnswer };
+  execCommand = false, lineLinks = [], qr = 'ok', lead = '', confirmAnswer = true, omit = '' } = {}) {
+  const calls = { shares: [], copied: [], exec: 0, qr: [], scripts: [], confirms: [], leaks: [], replaced: [] };
+  const state = { en, share, clipboard, execCommand, qr, confirmAnswer };
   const ids = ['openCardShare', 'exchangeHeading', 'exchangeClose', 'exchangePlatform', 'exchangeName', 'exchangeTitle',
     'exchangeCompany', 'exchangeShowCard', 'exchangeShowLine', 'exchangeQr', 'exchangeQrCaption', 'exchangeQrRetry',
-    'exchangeLine', 'exchangeDownload', 'exchangeNative', 'exchangeStatus', 'cardShareFallback', 'copyCardLink', 'cardLinkText'];
+    'exchangeDownload', 'exchangeNative', 'exchangeStatus', 'cardShareFallback', 'copyCardLink', 'cardLinkText'];
   const elements = Object.fromEntries(ids.map(key => [key, element()]));
   elements.cardExchange = dialogElement();
   elements.openCardShare.disabled = true;
@@ -112,18 +111,10 @@ function page({ id = a, search, en = false, context: patch = {}, share = 'succes
     querySelectorAll: selector => selector === '#viewerContacts a[data-contact-type="line"]' ? links : [],
     createElement: () => ({ style: {}, setAttribute() {}, select() {}, remove() {}, click: leak('download-click') }),
     execCommand() { calls.exec++; return state.execCommand; },
+    // 任何外部元件下載都只記錄、當作失敗，確認分享面板完全不會去載 LINE 元件。
     head: { appendChild(script) {
       calls.scripts.push(script.src);
-      if (state.failLoad) return script.onerror();
-      window.liff = {
-        init({ liffId }) { assert.equal(liffId, '2008810712-g2yI0a0o'); },
-        isLoggedIn: () => true, isInClient: () => false,
-        login(options) { calls.login.push(options.redirectUri); },
-        isApiAvailable: name => name === 'shareTargetPicker',
-        shareTargetPicker(messages) { calls.sent.push(messages); return { status: 'success' }; },
-        ...sdk
-      };
-      script.onload();
+      if (typeof script.onerror === 'function') script.onerror();
     } }
   };
   class QRCode {
@@ -146,16 +137,15 @@ function page({ id = a, search, en = false, context: patch = {}, share = 'succes
     } }
   };
   vm.createContext(sandbox);
-  // 測試環境裡把頂層 const 換成 var，才能從外面拿到三個模組。
-  // omit：模擬網路沒載到某個模組（'public'＝share-public.js、'line'＝share-line.js）。
-  const loaded = omit === 'public' ? [lineJs, panelJs].join('\n') : omit === 'line' ? [publicJs, panelJs].join('\n') : source;
-  vm.runInContext(loaded.replace(/^const (cardSharePublic|cardShareLine|cardShareFlow|CARD_SHARE_LIFF_ID) =/gm, 'var $1 ='), sandbox);
+  // 測試環境裡把頂層 const 換成 var，才能從外面拿到兩個模組。
+  // omit：模擬網路沒載到 share-public.js（'public'）。
+  const loaded = omit === 'public' ? panelJs : source;
+  vm.runInContext(loaded.replace(/^const (cardSharePublic|cardShareFlow) =/gm, 'var $1 ='), sandbox);
   const flow = sandbox.cardShareFlow;
   const p = {
     flow, sandbox, elements, context, calls, state, location, navigator, window, fields, setLang,
-    ready(notice) { flow.ready(notice); return p; },
+    ready() { flow.ready(); return p; },
     open() { elements.openCardShare.onclick(); return p; },
-    line() { return elements.exchangeLine.onclick(); },
     native() { return elements.exchangeNative.onclick(); },
     copy() { return elements.copyCardLink.onclick(); },
     preview() {
@@ -166,54 +156,6 @@ function page({ id = a, search, en = false, context: patch = {}, share = 'succes
     }
   };
   return p;
-}
-
-// 只允許 LINE Flex 文件列出的元件與屬性，避免送出被 LINE 拒收的卡片。
-const allowed = {
-  flex: ['type', 'altText', 'contents'], bubble: ['type', 'body'],
-  box: ['type', 'layout', 'contents', 'position', 'offsetTop', 'offsetStart', 'width', 'height', 'cornerRadius',
-    'borderWidth', 'borderColor', 'paddingAll', 'paddingEnd', 'backgroundColor', 'background', 'margin'],
-  text: ['type', 'text', 'color', 'size', 'weight', 'wrap', 'margin', 'flex', 'align', 'gravity'],
-  button: ['type', 'style', 'color', 'margin', 'height', 'action'],
-  linearGradient: ['type', 'angle', 'startColor', 'endColor'], uri: ['type', 'label', 'uri']
-};
-const keywords = {
-  size: ['xxs', 'xs', 'sm', 'md', 'lg', 'xl', 'xxl', '3xl', '4xl', '5xl'], margin: ['none', 'xs', 'sm', 'md', 'lg', 'xl', 'xxl'],
-  align: ['start', 'end', 'center'], gravity: ['top', 'bottom', 'center'], weight: ['regular', 'bold'],
-  style: ['primary', 'secondary', 'link'], layout: ['vertical', 'horizontal']
-};
-function checkFlex(node, actions = []) {
-  assert.ok(allowed[node.type], '不支援的類型 ' + node.type);
-  for (const [key, value] of Object.entries(node)) {
-    assert.ok(allowed[node.type].includes(key), node.type + ' 不支援 ' + key);
-    if (keywords[key]) assert.ok(keywords[key].includes(value), key + '=' + value);
-    if (node.type === 'button' && key === 'height') assert.ok(['sm', 'md'].includes(value), 'button height=' + value);
-    if (/color$/i.test(key)) assert.match(value, /^#[0-9A-F]{6}(?:[0-9A-F]{2})?$/i, key);
-  }
-  if (node.type === 'flex') checkFlex(node.contents, actions);
-  if (node.type === 'bubble') checkFlex(node.body, actions);
-  if (node.type === 'box') {
-    if (node.background) checkFlex(node.background, actions);
-    node.contents.forEach(child => checkFlex(child, actions));
-  }
-  if (node.type === 'text') assert.ok(typeof node.text === 'string' && node.text.length > 0, '文字不可空白');
-  if (node.type === 'button') { actions.push({ ...node.action }); checkFlex(node.action, actions); }
-  return actions;
-}
-
-// 拆開送出的卡片：金弧、頂列（星芒＋平台小字）、文字區、按鈕。
-function sentOf(p, index = -1) {
-  const messages = p.calls.sent.at(index);
-  assert.equal(messages.length, 1, '一次只送一張');
-  const [arc, top, textBox, button, ...extra] = messages[0].contents.body.contents;
-  assert.equal(extra.length, 0, '沒有額外的文字或網址');
-  assert.equal(arc.position, 'absolute');
-  const [star, platform] = top.contents;
-  const [name, ...rest] = textBox.contents;
-  const title = rest.find(part => part.color === '#FFDC91');
-  const company = rest.find(part => part.color === '#FFFFFF');
-  assert.equal(rest.length, Number(!!title) + Number(!!company));
-  return { star, platform, name, title, company, button, message: messages[0] };
 }
 
 test('兩位主人、兩種語言：按分享名片打開交換面板，不自動叫出手機分享、不下載 LINE，QR 是各自乾淨網址', async () => {
@@ -230,22 +172,21 @@ test('兩位主人、兩種語言：按分享名片打開交換面板，不自�
     assert.equal(p.elements.exchangeHeading.textContent, en ? 'Exchange cards' : '交換名片');
     assert.deepEqual(p.calls.qr, [endpoint + '?id=' + id], '本機產生 QR，內容是乾淨的公開名片網址');
     assert.equal(p.calls.shares.length, 0, '打開面板不會自動叫出手機分享');
-    assert.equal(p.calls.scripts.length, 0, '沒按 LINE 不下載 LINE 元件');
+    assert.equal(p.calls.scripts.length, 0, '打開面板不下載 LINE 元件');
     assert.equal(p.elements.exchangeDownload.disabled, false, 'QR 好了才可下載');
     assert.deepEqual(p.calls.leaks, []);
   }
 });
 
-test('網址去掉所有額外參數、#、openExternalBrowser，大寫編號轉成小寫；QR 與 LINE 按鈕網址一致', async () => {
+test('網址去掉所有額外參數、#、openExternalBrowser，大寫編號轉成小寫；QR 與手機分享網址一致', async () => {
   const lower = 'abcdef12-3456-4abc-9def-0123456789ab';
   const upper = lower.toUpperCase();
   const p = page({ id: upper, search: '?id=' + upper + '&openExternalBrowser=1&utm_source=line&nfc=x' }).ready();
   p.open();
   await settle();
   assert.deepEqual(p.calls.qr, [endpoint + '?id=' + lower]);
-  await p.line();
-  const { button } = sentOf(p);
-  assert.equal(button.action.uri, endpoint + '?id=' + lower);
+  await p.native();
+  assert.deepEqual(p.calls.shares.map(data => data.url), [endpoint + '?id=' + lower]);
 });
 
 test('未公開、管理員停用、草稿、私人預覽、編號錯誤或網址不符：按鈕停用，按了也不開面板', () => {
@@ -309,7 +250,7 @@ test('QR 元件載入失敗：顯示可重試說明與按鈕，其他功能照�
   assert.equal(p.elements.exchangeQrRetry.hidden, false);
   assert.match(p.elements.exchangeStatus.textContent, /QR Code 載入失敗/);
   assert.equal(p.elements.exchangeDownload.disabled, true);
-  assert.equal(p.elements.exchangeLine.disabled, false, 'LINE 傳送仍可用');
+  assert.equal(p.elements.exchangeNative.disabled, false, '手機分享仍可用');
   p.state.qr = 'ok';
   p.elements.exchangeQrRetry.onclick();
   await settle();
@@ -426,48 +367,26 @@ test('複製：按了才複製乾淨網址；剪貼簿被拒改用舊方法，�
   assert.equal(slow.calls.copied.length, 1);
 });
 
-test('面板開著時名片被隱藏或停用：分享、複製、LINE 都不執行，面板關閉並停用按鈕', async () => {
-  for (const action of ['native', 'copy', 'line']) {
+test('面板開著時名片被隱藏或停用：分享、複製都不執行，面板關閉並停用按鈕', async () => {
+  for (const action of ['native', 'copy']) {
     const p = page().ready().open();
     await settle();
     p.context.card.is_visible = false;
     await p[action]();
     await settle();
-    assert.equal(p.calls.shares.length + p.calls.copied.length + p.calls.sent.length + p.calls.scripts.length, 0, action);
+    assert.equal(p.calls.shares.length + p.calls.copied.length + p.calls.scripts.length, 0, action);
     assert.equal(p.elements.cardExchange.open, false);
     assert.equal(p.elements.openCardShare.disabled, true);
   }
 });
 
-test('LINE 傳送：只送一張藍金卡片，右上淡色 xxs 平台字，只有「查看電子名片」按鈕帶乾淨網址；預覽與訊息一致；重按只送一次', async () => {
+test('藍金預覽：右上只放平台小字，平台字絕不當公司', async () => {
   for (const en of [false, true]) {
     const p = page({ en }).ready().open();
     await settle();
-    await Promise.all([p.line(), p.line()]);
-    assert.deepEqual(p.calls.scripts, ['https://static.line-scdn.net/liff/edge/2/sdk.js']);
-    assert.equal(p.calls.sent.length, 1, '重按只送一次');
-    const { star, platform, name, title, company, button, message } = sentOf(p);
-    assert.equal(star.text, '✦');
-    assert.equal(platform.text, PLATFORM);
-    assert.equal(platform.size, 'xxs');
-    assert.equal(platform.color, '#9FB0CF');
-    assert.equal(platform.align, 'end');
-    assert.notEqual(platform.weight, 'bold');
     const preview = p.preview();
-    assert.equal(name.text, preview.name);
-    assert.equal(title.text, preview.title);
-    assert.equal(company.text, preview.company);
-    assert.notEqual(company.text, PLATFORM, '平台字絕不當公司');
-    assert.equal(name.size, 'xl', '姓名醒目');
-    const actions = checkFlex(message);
-    assert.deepEqual(actions, [{ type: 'uri', label: en ? 'View digital card' : '查看電子名片', uri: endpoint + '?id=' + a }]);
-    assert.equal(button.action.uri, endpoint + '?id=' + a);
-    const json = JSON.stringify(message);
-    assert.equal(json.match(/https?:\/\//g).length, 1, '網址只在按鈕裡');
-    assert.doesNotMatch(message.altText, /https?:|www\.|\.html|id=/);
-    assert.equal(message.contents.body.background.type, 'linearGradient');
-    assert.match(p.elements.exchangeStatus.textContent, en ? /sent via LINE/ : /已用 LINE 傳送/);
-    assert.equal(p.calls.shares.length, 0, 'LINE 成功或失敗都不改用手機分享');
+    assert.equal(preview.platform, PLATFORM);
+    assert.notEqual(preview.company, PLATFORM, '平台字絕不當公司');
   }
 });
 
@@ -475,10 +394,8 @@ test('沒有職稱或公司就整行省略；公開資料被隱藏、透明、�
   const empty = page({ context: { titleZh: '', companyZh: '' } }).ready().open();
   await settle();
   assert.deepEqual(empty.preview(), { platform: PLATFORM, name: '測試甲', title: '', company: '' });
-  await empty.line();
-  const sent = sentOf(empty);
-  assert.equal(sent.title, undefined);
-  assert.equal(sent.company, undefined);
+  assert.equal(empty.elements.exchangeTitle.hidden, true);
+  assert.equal(empty.elements.exchangeCompany.hidden, true);
 
   const hidden = page().ready();
   hidden.fields['#previewCard > #viewerTitleZh'].style.display = 'none';
@@ -508,125 +425,39 @@ test('舊格式公司欄：只接受同語言「公司名稱」標籤後與正�
   assert.equal(mismatch.preview().company, '');
 });
 
-test('LINE 尚未登入：先問草稿再前往登入，回程網址是本名片乾淨網址加 shareLine=1，不打開選人', async () => {
-  const p = page({ sdk: { isLoggedIn: () => false } }).ready().open();
-  await settle();
-  await p.line();
-  assert.deepEqual(p.calls.login, [endpoint + '?id=' + a + '&shareLine=1']);
-  assert.equal(p.calls.sent.length, 0);
-  assert.deepEqual(p.calls.confirms, [], '沒有未送出的資料就不打擾');
-
-  const draft = page({ sdk: { isLoggedIn: () => false }, lead: '測試乙', confirmAnswer: false }).ready().open();
-  await settle();
-  await draft.line();
-  assert.equal(draft.calls.confirms.length, 1, '「留下資料」有未送出內容時先詢問');
-  assert.deepEqual(draft.calls.login, [], '使用者不同意就不離開本頁');
-  assert.match(draft.elements.exchangeStatus.textContent, /已取消前往 LINE 登入/);
-
-  const inClient = page({ sdk: { isLoggedIn: () => false, isInClient: () => true } }).ready().open();
-  await settle();
-  await inClient.line();
-  assert.deepEqual(inClient.calls.login, []);
-  assert.match(inClient.elements.exchangeStatus.textContent, /LINE 尚未登入/);
-});
-
-test('登入返回：LINE 元件先讀完登入資料再清成乾淨網址；重新打開面板只提示，必須再按一次才選人', async () => {
-  const p = page({ search: '?id=' + a + '&shareLine=1&code=fake&state=x' });
-  const notice = await p.sandbox.cardShareLine.resume();
-  assert.equal(notice, 'choose');
-  assert.deepEqual(p.calls.replaced, ['/card.html?id=' + a]);
-  assert.equal(p.calls.sent.length, 0, '返回時不自動選人');
-  p.ready(notice);
-  await settle();
-  assert.equal(p.elements.cardExchange.open, true);
-  assert.match(p.elements.exchangeStatus.textContent, /再按一次/);
-  assert.equal(p.calls.sent.length, 0);
-  await p.line();
-  assert.equal(p.calls.sent.length, 1, '手動按了才送');
-
-  const failed = page({ search: '?id=' + a + '&shareLine=1', failLoad: true });
-  assert.equal(await failed.sandbox.cardShareLine.resume(), 'retry');
-  assert.deepEqual(failed.calls.replaced, ['/card.html?id=' + a]);
-  const bad = page({ search: '?id=abc&shareLine=1' });
-  assert.equal(await bad.sandbox.cardShareLine.resume(), '');
-  assert.deepEqual(bad.calls.replaced, ['/card.html'], '編號不合格時清掉參數也不提示');
-  const normal = page();
-  assert.equal(await normal.sandbox.cardShareLine.resume(), '');
-  assert.deepEqual(normal.calls.replaced, [], '一般網址不動');
-});
-
-test('LINE 取消、下載失敗、不支援、錯誤：顯示可重試說明、不誤發、不改用其他出口；之後重試可成功', async () => {
-  const cancel = page({ sdk: { shareTargetPicker() { return false; } } }).ready().open();
-  await settle();
-  await cancel.line();
-  assert.match(cancel.elements.exchangeStatus.textContent, /沒有送出（已取消）/);
-  assert.equal(cancel.elements.exchangeLine.disabled, false);
-
-  const fail = page({ failLoad: true }).ready().open();
-  await settle();
-  await fail.line();
-  assert.match(fail.elements.exchangeStatus.textContent, /無法下載 LINE 傳送元件/);
-  assert.equal(fail.calls.sent.length, 0);
-  fail.state.failLoad = false;
-  await fail.line();
-  assert.equal(fail.calls.sent.length, 1, '重試成功');
-
-  const old = page({ sdk: { isApiAvailable: () => false } }).ready().open();
-  await settle();
-  await old.line();
-  assert.match(old.elements.exchangeStatus.textContent, /無法選擇好友/);
-  const boom = page({ sdk: { shareTargetPicker() { throw new Error('x'); } } }).ready().open();
-  await settle();
-  await boom.line();
-  assert.match(boom.elements.exchangeStatus.textContent, /LINE 傳送沒有完成/);
-  for (const p of [cancel, fail, old, boom]) {
-    assert.equal(p.calls.shares.length + p.calls.copied.length, 0);
-    assert.deepEqual(p.calls.leaks, []);
-  }
-});
-
-test('LINE 處理中換成別張名片：不打開選人、不誤發，面板關閉', async () => {
-  let release;
-  const p = page().ready().open();
-  await settle();
-  p.window.liff = {
-    init: () => new Promise(resolve => { release = resolve; }), isLoggedIn: () => true, isInClient: () => false,
-    isApiAvailable: () => true, shareTargetPicker(messages) { p.calls.sent.push(messages); return { status: 'success' }; }
-  };
-  const pending = p.line();
-  p.context.userId = b;
-  p.context.card = { user_id: b, is_visible: true };
-  p.location.search = '?id=' + b;
-  release();
-  await pending;
-  assert.equal(p.calls.sent.length, 0);
-  assert.equal(p.elements.cardExchange.open, false);
-});
-
-test('原始碼守則：不用 innerHTML 插入資料、不送內容給外部 QR 網站、平台字不當公司、LIFF 只在 LINE 傳送或登入返回時載入', () => {
-  for (const code of [publicJs, lineJs, panelJs]) {
+test('原始碼守則：不用 innerHTML 插入資料、不送內容給外部 QR 網站、平台字不當公司、完全不載入或呼叫 LINE 的 LIFF', () => {
+  for (const code of [publicJs, panelJs]) {
     assert.doesNotMatch(code, /innerHTML|outerHTML|insertAdjacentHTML|document\.write/);
     assert.doesNotMatch(code, /api\.qrserver|chart\.googleapis|quickchart|goqr|qr-code-generator/i);
   }
   assert.match(panelJs, /navigator\.share\(\{ url \}\)/, '手機分享只帶網址');
-  assert.match(lineJs, /CARD_SHARE_LIFF_ID = '2008810712-g2yI0a0o'/, '沿用既有分享專用 LIFF ID');
   assert.doesNotMatch(source, /company\s*[:=]\s*PLATFORM/);
-  // initialize() 只出現在定義、resume() 與 send() 三處；打開面板不會載入 LINE。
-  assert.equal((lineJs.match(/initialize\(\)/g) || []).length, 3);
+  // 「LINE 傳送名片」已移除：分享面板不再碰 LIFF 元件、傳送模組或登入返回重開。
+  assert.doesNotMatch(panelJs, /liff|cardShareLine|shareTargetPicker|exchangeLine|line-scdn/i);
 });
 
-test('缺檔保護：只缺 share-line.js 時停用 LINE 鈕並說明，QR 與手機分享照常；缺 share-public.js 時乾淨回 null', async () => {
-  const noLine = page({ omit: 'line' }).ready().open();
-  await settle();
-  assert.equal(noLine.elements.exchangeLine.disabled, true);
-  assert.match(noLine.elements.exchangeStatus.textContent, /LINE 傳送元件沒有載入/);
-  assert.equal(noLine.calls.qr.length, 1, 'QR 仍會產生');
-  noLine.native();
-  await settle();
-  assert.equal(noLine.calls.shares.length, 1, '手機分享仍可用');
-  await noLine.line();
-  assert.equal(noLine.calls.sent.length, 0, '缺 LINE 模組不會送出');
+test('防回歸：已移除的「LINE 傳送名片」不會出現在面板；打開面板與各按鈕都不下載任何外部元件', async () => {
+  for (const en of [false, true]) {
+    const p = page({ en, lineLinks: ['https://line.me/ti/p/~owner_line'] }).ready().open();
+    await settle();
+    const labels = Object.values(p.elements).map(node => node.textContent).join('\n');
+    assert.doesNotMatch(labels, /LINE 傳送名片|Send card via LINE/);
+    assert.equal(p.elements.exchangeStatus.textContent, '', '打開時沒有多餘提示');
+    p.elements.exchangeShowLine.onclick();
+    await settle();
+    p.native();
+    await settle();
+    assert.deepEqual(p.calls.scripts, [], '不下載 LINE 或其他外部元件');
+    assert.deepEqual(p.calls.leaks, []);
+  }
+});
+
+test('缺檔保護：缺 share-public.js 時乾淨回 null；ready() 不會自動打開面板', async () => {
   assert.equal(page({ omit: 'public' }).flow, null);
+  const p = page().ready();
+  await settle();
+  assert.equal(p.elements.cardExchange.open, false, '名片載入後只開放按鈕，不自動打開面板');
+  assert.equal(p.elements.openCardShare.disabled, false);
 });
 
 test('QR 說明文字不讓轉分享的人被誤認為名片主人', async () => {

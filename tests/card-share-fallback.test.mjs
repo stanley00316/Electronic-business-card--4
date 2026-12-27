@@ -60,7 +60,7 @@ function makeContext({ href = 'https://example.com/card.html?id=123#top', clipbo
   return { ctx, calls, trigger, status };
 }
 
-test('「分享名片」打開交換面板：按鈕標示會開對話框，面板含藍金預覽、本機 QR、LINE 好友碼切換、LINE 傳送、下載、手動分享與預設隱藏的複製區', () => {
+test('「分享名片」打開交換面板：按鈕標示會開對話框，面板含藍金預覽、本機 QR、LINE 好友碼切換、下載、手動分享與預設隱藏的複製區', () => {
   const trigger = cardHtml.match(/<button[^>]*id="openCardShare"[^>]*>/)[0];
   assert.match(trigger, /aria-haspopup="dialog"/);
   assert.match(trigger, /aria-controls="cardExchange"/);
@@ -69,7 +69,7 @@ test('「分享名片」打開交換面板：按鈕標示會開對話框，面�
   assert.notEqual(start, -1);
   const panel = cardHtml.slice(start, cardHtml.indexOf('</dialog>', start));
   for (const id of ['exchangeHeading', 'exchangeClose', 'exchangePlatform', 'exchangeName', 'exchangeTitle', 'exchangeCompany',
-    'exchangeShowCard', 'exchangeShowLine', 'exchangeQr', 'exchangeQrRetry', 'exchangeLine', 'exchangeDownload', 'exchangeNative',
+    'exchangeShowCard', 'exchangeShowLine', 'exchangeQr', 'exchangeQrRetry', 'exchangeDownload', 'exchangeNative',
     'exchangeStatus', 'cardShareFallback', 'copyCardLink', 'cardLinkText']) {
     assert.equal(cardHtml.match(new RegExp('id="' + id + '"', 'g'))?.length, 1, id + ' 只出現一次且在面板內');
     assert.match(panel, new RegExp('id="' + id + '"'), id);
@@ -114,10 +114,11 @@ test('分享按鈕下方只有說明文字與預設隱藏的訪客按鈕組；�
   assert.match(shareCss, /@media \(max-height: 700px\) \{[^@]*#cardExchange \.exchange-qr-box \{ width: min\(176px, 100%\); min-height: 176px;/);
   assert.doesNotMatch(block, /<dialog|window\.open|id="cardShareFallback"/);
   assert.match(cardHtml, /<dialog id="cardReturn" class="card-return" aria-labelledby="returnHeading" aria-describedby="returnBody">/);
-  // 四個模組依序載入，版本一致。
-  const scripts = [...cardHtml.matchAll(/<script src="js\/pages\/card\/([\w-]+)\.js\?v=(\w+)"><\/script>/g)].map(m => m[1] + '@' + m[2]);
+  // 三個模組依序載入；分享面板腳本與樣式版號一致。
+  const scripts = [...cardHtml.matchAll(/<script src="js\/pages\/card\/([\w-]+)\.js\?v=(\w+)"><\/script>/g)].map(m => [m[1], m[2]]);
   const version = cardHtml.match(/css\/card-share\.css\?v=(\w+)/)[1];
-  assert.deepEqual(scripts, ['share-public', 'share-line', 'share', 'card-return'].map(name => name + '@' + version));
+  assert.deepEqual(scripts.map(s => s[0]), ['share-public', 'share', 'card-return']);
+  assert.equal(scripts.find(s => s[0] === 'share')[1], version);
 });
 
 test('QR 元件下載失敗後清掉記錄，「重新產生 QR Code」可以真的再下載一次', async () => {
@@ -137,23 +138,18 @@ test('QR 元件下載失敗後清掉記錄，「重新產生 QR Code」可以真
   assert.equal(appended.length, 2, '第二次會重新下載');
 });
 
-test('LINE 登入返回：分享模組可用時交給它讀完登入資料並清網址；模組沒載入或出錯時安靜清掉參數', async () => {
-  const helpers = ['getCardShareLine', 'resumeCardShareLogin'].map(name => extractFunction(cardHtml, name)).join('\n\n');
-  const { ctx, calls } = makeContext({ href: 'https://example.com/card.html?id=abc&shareLine=1&code=fake' });
-  vm.runInContext(helpers, ctx);
-  assert.equal(await ctx.resumeCardShareLogin(null), '');
-  assert.deepEqual(calls.replaced, ['/card.html?id=abc'], '沒有分享模組就安靜清掉');
-
-  const withLine = makeContext({ href: 'https://example.com/card.html?id=abc&shareLine=1' });
-  vm.runInContext(helpers + "\nvar cardShareLine = { resume: async () => { globalThis.resumed = (globalThis.resumed || 0) + 1; return 'choose'; } };", withLine.ctx);
-  assert.equal(await withLine.ctx.resumeCardShareLogin({ ready() {} }), 'choose');
-  assert.equal(withLine.ctx.resumed, 1);
-  assert.deepEqual(withLine.calls.replaced, [], '由分享模組自己清網址');
-
-  const broken = makeContext({ href: 'https://example.com/card.html?id=abc&liff.state=x' });
-  vm.runInContext(helpers + "\nvar cardShareLine = { resume: async () => { throw new Error('壞了'); } };", broken.ctx);
-  assert.equal(await broken.ctx.resumeCardShareLogin({ ready() {} }), '');
-  assert.deepEqual(broken.calls.replaced, ['/card.html?id=abc']);
+test('防回歸：「LINE 傳送名片」入口、傳送腳本、登入返回重開都已移除，頁面不再載入 LIFF', () => {
+  assert.doesNotMatch(cardHtml, /id="exchangeLine"|LINE 傳送名片|share-line\.js|cardShareLine|getCardShareLine|resumeCardShareLogin|returnNotice/);
+  assert.doesNotMatch(cardHtml, /liff\/edge|line-scdn\.net\/liff|liff\.init|shareTargetPicker/);
+  assert.doesNotMatch(shareCss, /exchange-line/);
+  // 離線快取：不再預載已刪的 share-line.js，分享樣式與面板腳本的版號和 card.html 一致。
+  const sw = readFileSync(new URL('../service-worker.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(sw, /share-line\.js/);
+  assert.match(sw, /const CACHE_VERSION = 'v1\.37\.41';/);
+  for (const asset of ['css/card-share.css', 'js/pages/card/share.js', 'js/pages/card/share-public.js']) {
+    const page = cardHtml.match(new RegExp(asset.replace(/[./-]/g, '\\$&') + '\\?v=(\\w+)'))[1];
+    assert.ok(sw.includes("'./" + asset + '?v=' + page + "'"), asset + ' 快取版號與頁面一致');
+  }
 });
 
 test('外部瀏覽器複製連結仍可用：複製帶外部開啟參數的網址', async () => {
@@ -183,12 +179,13 @@ test('copyUrlToClipboard：沒有 clipboard 且備援複製失敗時，請使用
   assert.deepEqual(calls.prompts, [{ msg: '請手動複製連結：', val: 'https://example.com/card.html?id=123&openExternalBrowser=1' }]);
 });
 
-test('QR Code、外部瀏覽器與加入通訊錄維持各自獨立的按鈕和功能', () => {
-  for (const name of ['showQRCode', 'copyExternalCardLink', 'openExternalBrowserFromLine', 'handleVCardClick',
+test('外部瀏覽器與加入通訊錄維持各自獨立的按鈕和功能；重複的獨立 QR Code 按鈕與舊彈窗已移除', () => {
+  for (const name of ['loadQRCodeScript', 'copyExternalCardLink', 'openExternalBrowserFromLine', 'handleVCardClick',
     'downloadVCardFallback', 'shareVCardFileIfSupported', 'getCardShareUrl']) {
     extractFunction(cardHtml, name);
   }
-  assert.match(cardHtml, /onclick="showQRCode\(\)"/);
+  // 防回歸：名片 QR 只在「分享名片」面板裡，頁面上不再有獨立 QR 按鈕、舊 qrModal 與其專用函式。
+  assert.doesNotMatch(cardHtml, /showQRCode|closeQRModal|downloadQRCode|id="qrModal"|class="qr-modal"|\.qr-modal|\.qr-box|id="qrcode"/);
   assert.match(cardHtml, /onclick="copyExternalCardLink\(\)"/);
   assert.match(cardHtml, /onclick="handleVCardClick\(event\)"/);
   // 手機系統分享只留給「加入通訊錄」傳送聯絡人檔案，不用於分享名片。
@@ -213,6 +210,8 @@ test('分享模組沒載入時：按分享名片只在按鈕下方說明原因�
     assert.equal(trigger.disabled, false);
     trigger.onclick();
     assert.match(status.textContent, english ? /Sharing could not load/ : /分享功能暫時無法載入/);
+    // 獨立 QR Code 按鈕已移除，說明不能再叫人去用它。
+    assert.doesNotMatch(status.textContent, /QR/);
     assert.equal(calls.alerts.length + calls.prompts.length, 0, '不跳視窗');
     assert.equal(calls.reloads + calls.shares + calls.copied.length, 0);
   }
@@ -235,11 +234,12 @@ test('名片頁載入時先處理 LINE 登入返回（清成乾淨網址）再�
   const start = cardHtml.indexOf("document.addEventListener('DOMContentLoaded', function () {\n  (async function () {");
   const flow = cardHtml.slice(start, cardHtml.indexOf('function applyOwnerThemeToWholePage', start));
   assert.match(flow, /const shareFlow = getCardShareFlow\(\);/);
-  assert.ok(flow.indexOf('const returnNotice = await resumeCardShareLogin(shareFlow);') < flow.indexOf("params.get('id')"));
-  assert.match(flow, /if \(shareFlow\) shareFlow\.ready\(returnNotice\);\n\s+else enableCardShareUnavailableNotice\(\);/);
+  assert.ok(flow.indexOf('clearCardShareReturnParams();') !== -1);
+  assert.ok(flow.indexOf('clearCardShareReturnParams();') < flow.indexOf("params.get('id')"));
+  assert.match(flow, /if \(shareFlow\) shareFlow\.ready\(\);\n\s+else enableCardShareUnavailableNotice\(\);/);
   assert.match(flow, /const returnFlow = getCardReturnFlow\(\);\n\s+if \(returnFlow\) returnFlow\.ready\(\);/);
   // 私人聯絡人預覽在讀名片前就結束，不會開放交換或回傳。
-  assert.ok(flow.indexOf('await renderContactPreview(contactId);') < flow.indexOf('shareFlow.ready(returnNotice)'));
+  assert.ok(flow.indexOf('await renderContactPreview(contactId);') < flow.indexOf('shareFlow.ready()'));
 });
 
 test('LINE 內建瀏覽器說明改為頁面內預設收合的 details，放在快速操作列下方、底部導覽上方，不浮層不位移', () => {

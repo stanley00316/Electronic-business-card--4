@@ -66,11 +66,6 @@
 <script src="cloud.js?v=20261227c"></script>
   <script src="common.js?v=20260804d"></script>
   <style>
-    .qr-modal { position: fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.8); display:none; justify-content:center; align-items:center; z-index:999; }
-    .qr-box { background:#fff; padding:30px; border-radius:16px; text-align:center; color:#000; max-width:90%; }
-    .qr-box h3 { margin: 0 0 15px 0; font-size: 1.2em; }
-    #qrcode { margin: 20px auto; }
-    #qrcode canvas { border-radius: 8px; }
     
     /* Toast 動畫 */
     @keyframes toastFadeIn {
@@ -413,7 +408,7 @@
       line-height: 1.5;
     }
   </style>
-<link rel="stylesheet" href="css/card-share.css?v=20261227c">
+<link rel="stylesheet" href="css/card-share.css?v=20261228a">
 </head>
 
 <body class="theme-dark lang-zh">
@@ -552,18 +547,6 @@
 
       <!-- 快速操作按鈕組 -->
       <div style="display: flex; gap: 10px; flex-wrap: wrap; justify-content: center;">
-        <!-- QR Code -->
-        <button class="btn btn-secondary" onclick="showQRCode()" style="display: inline-flex; align-items: center; gap: 8px; width: auto;">
-          <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16">
-            <path d="M0 .5A.5.5 0 0 1 .5 0h3a.5.5 0 0 1 0 1H1v2.5a.5.5 0 0 1-1 0v-3Zm12 0a.5.5 0 0 1 .5-.5h3a.5.5 0 0 1 .5.5v3a.5.5 0 0 1-1 0V1h-2.5a.5.5 0 0 1-.5-.5ZM.5 12a.5.5 0 0 1 .5.5V15h2.5a.5.5 0 0 1 0 1h-3a.5.5 0 0 1-.5-.5v-3a.5.5 0 0 1 .5-.5Zm15 0a.5.5 0 0 1 .5.5v3a.5.5 0 0 1-.5.5h-3a.5.5 0 0 1 0-1H15v-2.5a.5.5 0 0 1 .5-.5ZM4 4h1v1H4V4Z"/>
-            <path d="M7 2H2v5h5V2ZM3 3h3v3H3V3Zm2 8H4v1h1v-1Z"/>
-            <path d="M7 9H2v5h5V9Zm-4 1h3v3H3v-3Zm8-6h1v1h-1V4Z"/>
-            <path d="M9 2h5v5H9V2Zm1 1v3h3V3h-3ZM8 8v2h1v1H8v1h2v-2h1v2h1v-1h2v-1h-3V8H8Zm2 2H9V9h1v1Zm4 2h-1v1h-2v1h3v-2Zm-4 2v-1H8v1h2Z"/>
-            <path d="M12 9h2V8h-2v1Z"/>
-          </svg>
-          <span class="lang-zh">QR Code</span>
-          <span class="lang-en">QR Code</span>
-        </button>
         <a class="btn btn-secondary" id="vCardDownloadLink" href="#" onclick="handleVCardClick(event)" style="display: inline-flex; align-items: center; gap: 8px; width: auto; text-decoration: none;">
           <img src="file-icon.svg" alt="VCF" class="btn-icon-file">
           <span class="lang-zh">加入通訊錄</span>
@@ -631,29 +614,8 @@
   </div>
 </div>
 
-<!-- QR Code 彈窗 -->
-<div id="qrModal" class="qr-modal" onclick="closeQRModal()">
-  <div class="qr-box" onclick="event.stopPropagation()">
-    <h3 class="lang-zh">我的名片 QR Code</h3>
-    <h3 class="lang-en">My Card QR Code</h3>
-    <div id="qrcode"></div>
-    <p class="lang-zh" style="color:#666;font-size:0.9em;">掃描此 QR Code 可直接開啟名片</p>
-    <p class="lang-en" style="color:#666;font-size:0.9em;">Scan to open this business card</p>
-    <div style="display:flex;gap:10px;justify-content:center;margin-top:15px;flex-wrap:wrap;">
-      <button class="btn btn-primary" onclick="downloadQRCode()" style="background-color: var(--uvaco-green); color: white;">
-        <span class="lang-zh">下載 QR Code</span>
-        <span class="lang-en">Download</span>
-      </button>
-      <button class="btn btn-secondary" onclick="closeQRModal()">
-        <span class="lang-zh">關閉</span>
-        <span class="lang-en">Close</span>
-      </button>
-    </div>
-  </div>
-</div>
-
 <!-- 「交換名片」面板（按「分享名片」打開）：藍金名片預覽、當面掃描的 QR Code、LINE 好友碼切換、
-     LINE 傳送名片、下載 QR，以及使用者手動選用的手機分享與複製備援。文字由 js/pages/card/share.js 依語言填入。 -->
+     下載 QR，以及使用者手動選用的手機分享與複製備援。文字由 js/pages/card/share.js 依語言填入。 -->
 <dialog id="cardExchange" class="card-exchange" aria-labelledby="exchangeHeading" aria-describedby="exchangeStatus">
   <div class="exchange-sheet">
     <header class="exchange-head">
@@ -677,7 +639,6 @@
     </figure>
     <button type="button" id="exchangeQrRetry" class="exchange-secondary" hidden>重新產生 QR Code</button>
     <div class="exchange-actions">
-      <button type="button" id="exchangeLine" class="exchange-line">LINE 傳送名片</button>
       <button type="button" id="exchangeDownload" class="exchange-secondary" disabled>下載 QR Code</button>
       <button type="button" id="exchangeNative" class="exchange-secondary">用其他 App 分享連結</button>
     </div>
@@ -1546,9 +1507,8 @@ document.addEventListener('DOMContentLoaded', function () {
   (async function () {
     // 分享模組下載失敗時，仍可正常讀取名片與 NFC。
     const shareFlow = getCardShareFlow();
-    // 「LINE 傳送名片」登入返回：先讓 LINE 元件讀完一次性登入資料並清成乾淨網址，只準備提示，不會自動選人或送出。
-    // 分享模組沒載入時，改為安靜清掉這些參數，不會被帶到 QR 或聯絡人檔案。
-    const returnNotice = await resumeCardShareLogin(shareFlow);
+    // 舊分享登入返回網址：安靜清掉登入參數，不會被帶到 QR 或聯絡人檔案。
+    clearCardShareReturnParams();
     initLineBrowserBanner();
     const params = new URLSearchParams(window.location.search || '');
     let userId = params.get('id');
@@ -1734,7 +1694,7 @@ document.addEventListener('DOMContentLoaded', function () {
         cardUrl: window.location.href.split('#')[0]
       };
       refreshVCardLink();
-      if (shareFlow) shareFlow.ready(returnNotice);
+      if (shareFlow) shareFlow.ready();
       else enableCardShareUnavailableNotice();
       // 收到名片的人可用的「加入 LINE 好友／存通訊錄／回傳我的名片」；模組沒載入時名片照常。
       const returnFlow = getCardReturnFlow();
@@ -1783,15 +1743,7 @@ function getCardShareFlow() {
   }
 }
 
-// 安全取得 LINE 傳送模組與收件者回傳模組；沒下載成功或執行中斷時回傳 null。
-function getCardShareLine() {
-  try {
-    return typeof cardShareLine !== 'undefined' && cardShareLine ? cardShareLine : null;
-  } catch (e) {
-    return null;
-  }
-}
-
+// 安全取得收件者回傳模組；沒下載成功或執行中斷時回傳 null。
 function getCardReturnFlow() {
   try {
     return typeof cardReturnFlow !== 'undefined' && cardReturnFlow ? cardReturnFlow : null;
@@ -1800,22 +1752,9 @@ function getCardReturnFlow() {
   }
 }
 
-// LINE 登入返回時：分享模組可用就交給它完成登入並清網址（只回傳提示種類）；否則安靜清掉參數。
-async function resumeCardShareLogin(shareFlow) {
-  const line = shareFlow ? getCardShareLine() : null;
-  if (line && typeof line.resume === 'function') {
-    try {
-      return await line.resume();
-    } catch (e) {
-      clearCardShareReturnParams();
-      return '';
-    }
-  }
-  clearCardShareReturnParams();
-  return '';
-}
-
-// 清掉 LINE 登入返回留在網址上的資料，避免被帶進 QR Code 或外部瀏覽器連結；一般網址不動。
+// 舊版的 LINE 傳送功能已移除：若有人開到舊的登入返回網址（帶 shareLine=1 或 liff.state），
+// 只安靜清掉這些一次性登入資料，避免被帶進 QR Code 或聯絡人檔案；不會重開視窗或送出任何東西。
+// 一般網址（id、nfc 等）完全不動。
 function clearCardShareReturnParams() {
   const url = new URL(window.location.href);
   if (url.searchParams.get('shareLine') !== '1' && !url.searchParams.has('liff.state')) return;
@@ -1834,8 +1773,8 @@ function enableCardShareUnavailableNotice() {
   trigger.onclick = function () {
     const english = document.body.classList.contains('lang-en');
     const message = english
-      ? 'Sharing could not load. Check your connection, then reload this page when convenient. QR Code and Save Contact still work.'
-      : '分享功能暫時無法載入。請確認網路後，在方便時重新整理頁面再試；QR Code 與加入通訊錄仍可使用。';
+      ? 'Sharing could not load. Check your connection, then reload this page when convenient. Save Contact still works.'
+      : '分享功能暫時無法載入。請確認網路後，在方便時重新整理頁面再試；加入通訊錄仍可使用。';
     if (status) status.textContent = message;
   };
 }
@@ -2106,82 +2045,6 @@ async function downloadVCardFallback() {
   }
 }
 
-// QR Code 功能
-let qrCodeInstance = null;
-
-async function showQRCode() {
-  try {
-    await loadQRCodeScript();
-  } catch (err) {
-    console.error(err);
-    alert('QR Code 載入失敗，請稍後再試或檢查網路連線。');
-    return;
-  }
-  try {
-    const modal = document.getElementById('qrModal');
-    const qrcodeContainer = document.getElementById('qrcode');
-    const url = getCardShareUrl();
-
-    // 清除舊的 QR Code
-    qrcodeContainer.innerHTML = '';
-
-    // 生成新的 QR Code
-    qrCodeInstance = new QRCode(qrcodeContainer, {
-      text: url,
-      width: 220,
-      height: 220,
-      colorDark: '#000000',
-      colorLight: '#ffffff',
-      correctLevel: QRCode.CorrectLevel.H
-    });
-
-    modal.style.display = 'flex';
-  } catch (err) {
-    console.error(err);
-    alert('無法產生 QR Code。');
-  }
-}
-
-function closeQRModal() {
-  document.getElementById('qrModal').style.display = 'none';
-}
-
-function downloadQRCode() {
-  const qrcodeContainer = document.getElementById('qrcode');
-  const canvas = qrcodeContainer.querySelector('canvas');
-  const nameEl = document.getElementById('viewerNameZh');
-  const cardName = nameEl?.textContent || '名片';
-  
-  if (canvas) {
-    // 創建一個新的 canvas 來添加邊距和背景
-    const newCanvas = document.createElement('canvas');
-    const padding = 40;
-    newCanvas.width = canvas.width + padding * 2;
-    newCanvas.height = canvas.height + padding * 2;
-    
-    const ctx = newCanvas.getContext('2d');
-    // 白色背景
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, newCanvas.width, newCanvas.height);
-    // 繪製 QR Code
-    ctx.drawImage(canvas, padding, padding);
-    
-    const link = document.createElement('a');
-    link.download = `${cardName}_QRCode.png`;
-    link.href = newCanvas.toDataURL('image/png');
-    link.click();
-  } else {
-    // 如果是 img 元素
-    const img = qrcodeContainer.querySelector('img');
-    if (img) {
-      const link = document.createElement('a');
-      link.download = `${cardName}_QRCode.png`;
-      link.href = img.src;
-      link.click();
-    }
-  }
-}
-
 // ===== 加入主畫面提示功能 =====
 
 const HOME_SCREEN_CARD_ID_KEY = 'UVACO_HOME_CARD_ID';
@@ -2339,10 +2202,9 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 </script>
 
-<!-- 交換名片：公開資料守門員 → LINE 傳送 → 交換面板 → 收件者回傳。任一個下載失敗，名片其他功能照常。 -->
+<!-- 交換名片：公開資料守門員 → 交換面板 → 收件者回傳。任一個下載失敗，名片其他功能照常。 -->
 <script src="js/pages/card/share-public.js?v=20261227c"></script>
-<script src="js/pages/card/share-line.js?v=20261227c"></script>
-<script src="js/pages/card/share.js?v=20261227c"></script>
+<script src="js/pages/card/share.js?v=20261228a"></script>
 <script src="js/pages/card/card-return.js?v=20261227c"></script>
 </body>
 </html>

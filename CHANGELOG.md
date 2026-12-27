@@ -1,5 +1,12 @@
 # 變更紀錄
 
+## 2026-12-28（R2 移除公開名片的「LINE 傳送名片」與重複的獨立 QR Code 按鈕）
+
+- 範圍與分工：R2 功能刪減，只動公開名片 card.html；Codex 規劃與獨立驗收、發布，Claude Code CLI 唯一修改者（未碰資料庫與 LINE 後台）；分支 feature/card-actions-20261228，基準 babd5a3；快取 v1.37.41，card-share.css 與 share.js 版號 20261228a（share-public.js、card-return.js 維持 20261227c）。
+- 修改檔：card.html（拿掉交換面板的「LINE 傳送名片」、快速操作列的獨立 QR Code 按鈕、舊 qrModal 與其樣式、showQRCode／closeQRModal／downloadQRCode、LINE 傳送模組與登入返回重開；舊網址的 shareLine、liff.state、code、state 等登入參數仍安靜清除；分享模組缺漏提示不再提 QR Code）、js/pages/card/share.js（刪傳送按鈕、提示與重開）、css/card-share.css（刪 .exchange-line）、service-worker.js（不再預載 share-line.js）、刪除 js/pages/card/share-line.js；README 更新現況。共用 loadQRCodeScript、分享面板 QR／LINE 好友碼／下載／其他 App 分享／複製、訪客加 LINE／存通訊錄／回傳／留下資料皆保留，admin 與其他頁 QR 未動。
+- 自測：tests/card-share-line、card-share-fallback 汰除只測傳送的案例，新增入口、舊彈窗、舊腳本與快取版號防回歸；node --test 執行 card-share-line、card-share-fallback、card-return-flow、card-share-service-worker、card-inbox 共 71 項全過，相鄰 card-returns-cloud、card-xss-guards 13 項全過；git diff --check 通過；未跑整站建置與瀏覽器。
+- 驗收：Codex 獨立驗收通過。Chrome 320／390／430／1280、中英文、模擬 LINE 瀏覽器、舊網址和草稿保留、QR 失敗重試、兩碼下載解碼、重複操作、取消及複製備援、訪客回傳取消、舊快取升級均通過。已授權由 Codex 發布至 main，未作實機收發。
+
 ## 2026-12-27（R3 交換名片面板、私人回傳收件匣與 LINE 藍金分享）
 
 - 範圍與分工：R3，Codex 規劃與獨立驗收，Claude Code CLI 唯一修改者；本機分支 feature/card-exchange-20261227，基準 550f741；腳本與樣式版號 20261227c，快取 v1.37.40。

@@ -1,5 +1,5 @@
 /* 只用在公開名片頁的「交換名片」面板、回傳確認視窗與訪客按鈕組，全部限定在各自的 id 底下，
-   不受名片主題配色影響，也不影響其他頁面。藍金預覽與 js/pages/card/share-line.js 送出的 LINE 卡片同一層級。 */
+   不受名片主題配色影響，也不影響其他頁面。 */
 
 /* 分享功能無法載入時的說明文字（在「分享名片」按鈕下方）。 */
 #shareStatus { margin: 0; max-width: 320px; font-size: 14px; line-height: 1.5; text-align: center; }
@@ -72,7 +72,6 @@
 
 /* ── 動作按鈕：全寬直排，手指好按。 ── */
 #cardExchange .exchange-actions { display: grid; gap: 8px; margin-top: 14px; }
-#cardExchange .exchange-line { width: 100%; background: #087945; color: #ffffff; }
 #cardExchange .exchange-secondary { width: 100%; background: #edf2f9; color: #112442; }
 #cardExchange button:disabled { opacity: .55; cursor: default; }
 #cardExchange button:focus-visible, #cardReturn button:focus-visible { outline: 3px solid #1765dc; outline-offset: 2px; }
@@ -105,7 +104,7 @@
 #cardReturn .return-self-link { display: inline-block; margin: 0 0 10px; font-size: 14px; color: #1765dc; text-decoration: underline; }
 #cardReturn .return-self-link:focus-visible { outline: 3px solid #1765dc; outline-offset: 2px; }
 
-/* 矮螢幕（例如 320×645）：縮小交換面板的垂直間距，第一眼就看得到「用 LINE 傳送名片」，QR 仍保留可掃的留白。 */
+/* 矮螢幕（例如 320×645）：縮小交換面板的垂直間距，QR 仍保留可掃的留白。 */
 @media (max-height: 700px) {
   #cardExchange .exchange-sheet { padding-top: 8px; }
   #cardExchange .exchange-head { margin-bottom: 6px; }
