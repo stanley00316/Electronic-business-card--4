@@ -3,10 +3,15 @@ const CARD_SHARE_LIFF_ID = '2008810712-g2yI0a0o';
 const cardShareFlow = (() => {
   const endpoint = 'https://stanley00316.github.io/Electronic-business-card--4/card.html';
   const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+  // 右上角的品牌小字固定四個繁中字，中英文都一樣；它只是裝飾，絕不拿來當任職公司。
+  const BRAND = '曜鼎科技';
+  const STARS = '✦　·　✧';
+  // 藍金配色：預覽（css/card-share.css）與 LINE 訊息用同一組顏色。
+  const GOLD = '#FFDC91';
+  const LIMIT = { name: 18, title: 40, company: 60 };
   const byId = id => document.getElementById(id);
   const dialog = byId('cardShare');
   const line = byId('shareLine');
-  const other = byId('shareOther');
   const status = byId('shareStatus');
   const trigger = byId('openCardShare');
   const enabled = /^\d+-[a-zA-Z0-9_-]+$/.test(CARD_SHARE_LIFF_ID);
@@ -89,9 +94,27 @@ const cardShareFlow = (() => {
     return field.innerText || '';
   }
 
+  // 「未設定」「未提供」等佔位字（可含全形或半形括號）不算真的資料。
+  function filled(value, limit) {
+    const text = plain(value, limit);
+    return /^[（(]?\s*(?:未提供|未設定|未填寫|未填|尚未設定|not set|not provided|n\/a)\s*[）)]?$/i.test(text) ? '' : text;
+  }
+
   function companyText(value) {
-    const text = plain(value, 32);
-    return /^(?:未提供|未設定|[（(]未設定[）)]|[（(]?not set[）)]?)$/i.test(text) ? '' : text;
+    return filled(value, LIMIT.company);
+  }
+
+  // 只讀名片上同語言、真的看得到的那一格；找不到這一格就當作看不到，不預設允許。
+  function shownText(selector) {
+    return visibleText(document.querySelector(selector)).trim();
+  }
+
+  // 主資料的公司要在畫面上確實出現：預設標語裡的公司粗體字，或自訂標語中完全相同的一整行。
+  function mainCompanyShown(company, suffix) {
+    if (!company) return false;
+    if (shownText('#previewCard #viewerCompanyStrong' + suffix) === company) return true;
+    return shownText('#previewCard > #viewerSlogans' + suffix).split(/\r\n?|\n/)
+      .some(line => line.trim() === company);
   }
 
   function visibleCompany(selector) {
@@ -115,8 +138,7 @@ const cardShareFlow = (() => {
     return '';
   }
 
-  function publicCompany() {
-    const suffix = translate('Zh', 'En');
+  function publicCompany(suffix) {
     // 舊名片的公司欄沒有 id，改用公司列與目前語言辨認。
     const company = visibleCompany('#companyInfoSection #previewCompanyName' + suffix) ||
       visibleCompany('#companyInfoSection .info-item-company-name .info-value.lang-' + suffix.toLowerCase()) ||
@@ -125,6 +147,26 @@ const cardShareFlow = (() => {
     return visibleCompany('#trustPanel.show > #trustCompanyRow > #trustCompanyName');
   }
 
+  // 職稱只在名片上同語言那一行真的看得到時才帶入；被隱藏、透明或沒顯示就整行省略，不留空行。
+  function publicTitle(title, suffix) {
+    if (!title) return '';
+    return shownText('#previewCard > #viewerTitle' + suffix) ? title : '';
+  }
+
+  // 姓名在名片上被明確隱藏（或找不到）時，只顯示通用的「電子名片」。
+  function publicName(source) {
+    const name = filled(__uvacoPublicCardContext['name' + source.suffix], LIMIT.name);
+    return name && shownText('#previewCard > #viewerName' + source.suffix) ? name : translate('電子名片', 'Digital Card');
+  }
+
+  // 主資料公司要在同語言畫面上看得到才用；否則只從同語言可見的公開公司欄核對或取回。
+  function previewCompany(source) {
+    // 用未截短的全文和畫面比對，長公司名才不會因截短而比對失敗。
+    const full = filled(__uvacoPublicCardContext['company' + source.suffix], Infinity);
+    return source.company && mainCompanyShown(full, source.suffix) ? source.company : publicCompany(source.suffix);
+  }
+
+  // 只讀名片資料與網址，不讀畫面；預覽開啟後背景不能操作，送出前仍能用它核對同一張名片與語言。
   function current() {
     const context = __uvacoPublicCardContext;
     const card = context?.card;
@@ -135,17 +177,19 @@ const cardShareFlow = (() => {
         id !== context.userId || card.user_id !== id.toLowerCase() ||
         [card, context.pj].some(item => item?.is_draft || item?.isDraft || item?.draft === true || item?.status === 'draft')) return null;
     const suffix = translate('Zh', 'En');
-    const name = plain(context['name' + suffix], 18) || translate('電子名片', 'Digital Card');
-    const company = plain(context['company' + suffix], 32);
+    const name = filled(context['name' + suffix], LIMIT.name) || translate('電子名片', 'Digital Card');
+    const title = filled(context['title' + suffix], LIMIT.title);
+    const company = companyText(context['company' + suffix]);
     const cta = translate('查看電子名片', 'View digital card');
-    return { name, company, cta, id, uri: endpoint + '?id=' + id.toLowerCase() + '&openExternalBrowser=1' };
+    return { suffix, name, title, company, cta, id, uri: endpoint + '?id=' + id.toLowerCase() + '&openExternalBrowser=1' };
   }
 
-  // 金弧用圓框畫出，不需要圖片網址。整張訊息只有按鈕可開啟名片。
-  function message({ name, company, cta, uri }) {
+  // 一張藍金卡片：頂列星點與品牌、姓名、金色職稱、公司、金色按鈕。
+  // 金弧用圓框畫出並往下移，避開右上角品牌；整張訊息只有按鈕可開啟名片。
+  function message({ name, title, company, cta, uri }) {
     const arc = (left, color) => ({
       type: 'box', layout: 'vertical', contents: [], position: 'absolute',
-      offsetTop: '0px', offsetStart: left, width: '216px', height: '216px',
+      offsetTop: '64px', offsetStart: left, width: '216px', height: '216px',
       cornerRadius: '108px', borderWidth: '1px', borderColor: color
     });
     return {
@@ -155,9 +199,16 @@ const cardShareFlow = (() => {
         background: { type: 'linearGradient', angle: '135deg', startColor: '#061939', endColor: '#174EDC' },
         contents: [
           arc('78%', '#F5CF81'), arc('81%', '#F5CF8188'),
-          { type: 'text', text: '✦　·　✧', color: '#FFDC91', size: 'md' },
-          { type: 'text', text: name, color: '#FFFFFF', size: 'xxl', weight: 'bold', wrap: true, margin: 'lg' },
-          ...(company ? [{ type: 'text', text: company, color: '#FFFFFF', size: 'md', wrap: true, margin: 'sm' }] : []),
+          { type: 'box', layout: 'horizontal', contents: [
+            { type: 'text', text: STARS, color: GOLD, size: 'md', flex: 1, gravity: 'center' },
+            { type: 'text', text: BRAND, color: GOLD, size: 'xs', flex: 0, align: 'end', gravity: 'center' }
+          ] },
+          // 文字區右側留白，長職稱、長公司換行時不會壓到金弧（預覽同樣限制寬度）。
+          { type: 'box', layout: 'vertical', margin: 'lg', paddingEnd: '20%', contents: [
+            { type: 'text', text: name, color: '#FFFFFF', size: 'xxl', weight: 'bold', wrap: true },
+            ...(title ? [{ type: 'text', text: title, color: GOLD, size: 'md', weight: 'bold', wrap: true, margin: 'md' }] : []),
+            ...(company ? [{ type: 'text', text: company, color: '#FFFFFF', size: 'sm', wrap: true, margin: 'sm' }] : [])
+          ] },
           { type: 'button', style: 'secondary', color: '#FFDA8E', margin: 'xl',
             action: { type: 'uri', label: cta, uri } }
         ]
@@ -165,29 +216,29 @@ const cardShareFlow = (() => {
     };
   }
 
-  // 一般訪客不下載 LINE。載入或初始化失敗可重試，選人期間則不設倒數，以免重複送出。
+  // 一般訪客不下載 LINE。下載與初始化失敗分開回報，選人期間則不設倒數，以免重複送出。
   function initialize() {
     if (!initializing) {
       initializing = new Promise((resolve, reject) => {
         const script = document.createElement('script');
-        const timer = setTimeout(fail, 15000);
-        function fail() {
+        const timer = setTimeout(() => fail('LIFF_LOAD'), 15000);
+        function fail(code) {
           clearTimeout(timer);
           script.remove();
-          reject(new Error('LIFF_INIT'));
+          reject(new Error(code));
         }
         async function start() {
           try {
             await window.liff.init({ liffId: CARD_SHARE_LIFF_ID });
             clearTimeout(timer);
             resolve(window.liff);
-          } catch { fail(); }
+          } catch { fail('LIFF_INIT'); }
         }
         if (window.liff) return start();
         script.src = 'https://static.line-scdn.net/liff/edge/2/sdk.js';
         script.referrerPolicy = 'no-referrer';
-        script.onload = start;
-        script.onerror = fail;
+        script.onload = () => (window.liff ? start() : fail('LIFF_LOAD'));
+        script.onerror = () => fail('LIFF_LOAD');
         document.head.appendChild(script);
       }).catch(error => {
         initializing = undefined;
@@ -214,35 +265,56 @@ const cardShareFlow = (() => {
 
   function controls() {
     line.disabled = busy || !enabled;
-    other.disabled = busy;
+  }
+
+  // 預覽與送出的內容來自同一份資料；空白的職稱、公司整行隱藏。
+  function paint(data) {
+    byId('shareStars').textContent = STARS;
+    byId('shareBrand').textContent = BRAND;
+    byId('shareName').textContent = data.name;
+    for (const [key, value] of [['shareTitle', data.title], ['shareCompany', data.company]]) {
+      byId(key).textContent = value;
+      byId(key).hidden = !value;
+    }
+    byId('shareCta').textContent = data.cta;
   }
 
   function open(notice) {
     if (dialog.open) return;
     const source = current();
     if (!source) return;
-    // 開窗後背景暫時不能操作，先固定可見公司名。送出前仍核對原名片與公開狀態。
+    // 開窗後背景暫時不能操作，先固定畫面上看得到的職稱與公司。送出前仍核對原名片與公開狀態。
     sourceBeforeOpen = JSON.stringify(source);
-    preview = { ...source, company: source.company || publicCompany() };
+    preview = { ...source, name: publicName(source), title: publicTitle(source.title, source.suffix),
+      company: previewCompany(source) };
     generation++;
     byId('shareHeading').textContent = translate('分享名片', 'Share card');
     byId('shareClose').setAttribute('aria-label', translate('關閉', 'Close'));
-    byId('shareName').textContent = preview.name;
-    byId('shareCompany').textContent = preview.company;
-    byId('shareCompany').hidden = !preview.company;
-    byId('shareCta').textContent = preview.cta;
-    line.textContent = notice === 'choose' ? translate('選擇 LINE 分享對象', 'Choose recipients in LINE') : translate('分享至 LINE', 'Share to LINE');
-    other.textContent = translate('其他方式', 'Other options');
-    status.textContent = !enabled ? translate('尚未設定 LINE 分享，請選其他方式。', 'LINE sharing is not configured. Choose another option.')
-      : notice === 'retry' ? translate('LINE 登入未完成，請重試。', 'LINE login incomplete. Please retry.')
-      : translate('請按下方按鈕選擇分享對象。', 'Use the button below to choose recipients.');
+    paint(preview);
+    line.textContent = translate('選擇 LINE 分享對象', 'Choose LINE recipients');
+    status.textContent = !enabled ? translate('LINE 分享尚未設定，暫時無法分享。', 'LINE sharing is not set up yet.')
+      : notice === 'retry' ? translate('LINE 登入未完成，請再按一次重試，或按 × 關閉。', 'LINE login was not completed. Tap again to retry, or × to close.')
+      : notice === 'choose' ? translate('已登入 LINE，請按下方按鈕選擇分享對象。', 'Signed in to LINE. Tap the button below to choose recipients.')
+      : translate('請按下方按鈕選擇分享對象。', 'Tap the button below to choose recipients.');
     controls();
     dialog.showModal();
   }
 
-  async function share(useLine) {
-    if (!dialog.open || busy || (useLine && !enabled)) return;
+  // 名片剛載入時會淡入，第一幀完全透明。等淡入完成才讀取可見的職稱與公司。
+  function openWhenSettled(notice) {
+    const fade = byId('previewCard')?.getAnimations?.().find(animation => animation.animationName === 'slideCard');
+    if (!fade) return open(notice);
     const turn = generation;
+    const resumePreview = () => {
+      if (generation === turn) open(notice);
+    };
+    fade.finished.then(resumePreview, resumePreview);
+  }
+
+  async function share() {
+    if (!dialog.open || busy || !enabled) return;
+    const turn = generation;
+    // 名片資料、語言或網址只要和開窗時不同，就關閉預覽，不送出可能已經過時的內容。
     const valid = () => dialog.open && generation === turn && JSON.stringify(current()) === sourceBeforeOpen;
     if (!valid()) return dialog.close();
     busy = true;
@@ -251,49 +323,40 @@ const cardShareFlow = (() => {
       if (turn === generation && dialog.open) status.textContent = translate(zh, en);
     };
     try {
-      if (!useLine) {
-        dialog.close();
-        await shareOtherWays(preview.uri, preview.name);
-        return;
-      }
       report('正在開啟 LINE…', 'Opening LINE…');
       const sdk = await initialize();
       if (!valid()) return;
       if (!sdk.isLoggedIn()) {
         if (sdk.isInClient()) throw new Error('LOGIN_REQUIRED');
-        report('登入後請再按一次選擇對象。', 'After login, tap again to choose recipients.');
+        report('正在前往 LINE 登入，回來後請再按一次選擇對象。', 'Opening LINE login. After you return, tap again to choose recipients.');
         await sdk.login({ redirectUri: endpoint + '?id=' + preview.id + '&shareLine=1' });
         return;
       }
       if (!sdk.isApiAvailable('shareTargetPicker')) {
-        report('目前無法選擇對象，請更新 LINE 或選其他方式。', 'Picker unavailable. Update LINE or choose another option.');
+        report('這個 LINE 版本無法選擇對象，請更新 LINE 後再按一次重試，或按 × 關閉。', 'This LINE version cannot choose recipients. Update LINE and tap again, or × to close.');
         return;
       }
       const result = await sdk.shareTargetPicker([message(preview)]);
       if (result?.status === 'success') report('名片已分享。', 'Card shared.');
-      else report('未確認送出，可能已取消。', 'Sharing was cancelled or unconfirmed.');
-    } catch {
-      report('LINE 分享未完成，請重試或選其他方式。', 'LINE sharing incomplete. Retry or choose another option.');
+      else report('沒有送出（已取消）。可再按一次選擇對象，或按 × 關閉。', 'Nothing was sent (cancelled). Tap again to choose recipients, or × to close.');
+    } catch (error) {
+      if (error?.message === 'LIFF_LOAD') {
+        report('無法下載 LINE 分享元件，請確認網路後再按一次重試，或按 × 關閉。', 'Could not load LINE sharing. Check your connection and tap again, or × to close.');
+      } else {
+        report('LINE 分享未完成，請再按一次重試，或按 × 關閉。', 'LINE sharing was not completed. Tap again to retry, or × to close.');
+      }
     } finally {
       busy = false;
       controls();
     }
   }
 
-  trigger.onclick = () => open();
+  trigger.onclick = () => openWhenSettled();
   byId('shareClose').onclick = () => dialog.close();
-  line.onclick = () => share(true);
-  other.onclick = () => share(false);
+  line.onclick = () => share();
   return { resume, ready(notice) {
     trigger.disabled = !current();
     if (!notice || trigger.disabled) return;
-    // 登入返回時，名片淡入的第一幀完全透明。等淡入完成再判斷公司欄是否可見。
-    const fade = byId('previewCard')?.getAnimations?.().find(animation => animation.animationName === 'slideCard');
-    if (!fade) return open(notice);
-    const turn = generation;
-    const resumePreview = () => {
-      if (generation === turn) open(notice);
-    };
-    fade.finished.then(resumePreview, resumePreview);
+    openWhenSettled(notice);
   } };
 })();

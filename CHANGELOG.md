@@ -1,5 +1,12 @@
 # 變更紀錄
 
+## 2026-12-27（R3 公開名片 B 方案分享與名片頁快取）
+
+- R3，Codex 規劃，Claude Code CLI 修改，基準 054ecca。修改 card.html、css/card-share.css、js/pages/card/share.js、service-worker.js、三份 tests/card-share-*.test.mjs 與 README.md，腳本和樣式版號 20261227a，快取 v1.37.38。
+- B 版只透過 LINE 分享一張卡片，「曜鼎科技」置於右上角，只帶公開的姓名、職稱、公司，只有「查看電子名片」按鈕帶網址。公開名片頁改為連網優先，保留舊分頁的手動更新提示，QR、加入通訊錄與外部瀏覽器複製各自照常。
+- Codex 首次驗收發現隱藏公司仍被帶入、佔位文字被當成資料、長字壓到金弧，已修正。Claude Code CLI 執行分享與安全測試 54 項全過；原工作區缺少 esbuild，Codex 依鎖定版本在隔離目錄完成全站測試，89 項全過、0 略過。
+- Codex 已獨立複驗通過。使用虛構資料在 Chromium 320／360／390 像素檢查雙用戶與語言、登入、取消與重按、隱藏資料、舊快取重現，以及升級時保留未送出的表單，並模擬 LINE 收到的訊息結構。未用實機 LINE 實際傳訊，正式部署由主流程負責。
+
 ## 2026-12-26（R3 公開名片 B 版分享）
 
 - Codex 單人修改，基準 8d818ad，快取 v1.37.35。card.html、js/pages/card/share.js、css/card-share.css、service-worker.js 與 tests/card-share-*.test.mjs。只改公開名片分享，保留登入、QR、NFC。

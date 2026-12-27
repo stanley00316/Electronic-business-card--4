@@ -407,7 +407,7 @@
       line-height: 1.5;
     }
   </style>
-<link rel="stylesheet" href="css/card-share.css?v=20261226b">
+<link rel="stylesheet" href="css/card-share.css?v=20261227a">
 </head>
 
 <body class="theme-dark lang-zh">
@@ -1470,8 +1470,11 @@ document.addEventListener('DOMContentLoaded', function () {
     // 先讓 LINE 處理返回資料，避免登入參數被帶到 QR 或聯絡人檔案。
     let returnNotice = '';
     // 分享模組下載失敗時，仍可正常讀取名片與 NFC。
-    if (typeof cardShareFlow !== 'undefined') {
-      try { returnNotice = await cardShareFlow.resume(); } catch { returnNotice = 'retry'; }
+    const shareFlow = getCardShareFlow();
+    if (shareFlow) {
+      try { returnNotice = await shareFlow.resume(); } catch { returnNotice = 'retry'; }
+    } else {
+      clearCardShareReturnParams();
     }
     initLineBrowserBanner();
     const params = new URLSearchParams(window.location.search || '');
@@ -1658,7 +1661,8 @@ document.addEventListener('DOMContentLoaded', function () {
         cardUrl: window.location.href.split('#')[0]
       };
       refreshVCardLink();
-      if (typeof cardShareFlow !== 'undefined') cardShareFlow.ready(returnNotice);
+      if (shareFlow) shareFlow.ready(returnNotice);
+      else enableCardShareUnavailableNotice();
     } catch (e) {
       console.error(e);
       alert('載入失敗，請稍後再試');
@@ -1694,28 +1698,36 @@ function applyOwnerThemeToWholePage(themeNumber) {
   }
 }
 
-// 只在本人另選「其他方式」後才允許系統分享或複製連結。
-async function shareOtherWays(url, title) {
-  const shareData = { title, url };
-
-  if (typeof navigator.share === 'function') {
-    let canShare = true;
-    if (typeof navigator.canShare === 'function') {
-      try { canShare = navigator.canShare(shareData); } catch (e) { canShare = true; }
-    }
-    if (canShare) {
-      try {
-        await navigator.share(shareData);
-        return;
-      } catch (error) {
-        // 使用者主動取消分享，不需再跳複製提示
-        if (error && error.name === 'AbortError') return;
-        console.log('Error sharing, fallback to copy:', error);
-      }
-    }
+// 安全取得分享模組。模組沒下載成功或執行中斷時回傳 null，名片其他功能照常運作。
+function getCardShareFlow() {
+  try {
+    return typeof cardShareFlow !== 'undefined' && cardShareFlow ? cardShareFlow : null;
+  } catch (e) {
+    return null;
   }
+}
 
-  copyUrlToClipboard(url);
+// 分享模組沒載入時，清掉網址上的 LINE 登入返回資料，避免被帶進 QR Code 或外部瀏覽器連結。
+function clearCardShareReturnParams() {
+  const url = new URL(window.location.href);
+  if (url.searchParams.get('shareLine') !== '1' && !url.searchParams.has('liff.state')) return;
+  ['shareLine', 'liff.state', 'liff.referrer', 'liffClientId', 'liffRedirectUri', 'code', 'state', 'error', 'error_description']
+    .forEach(function (key) { url.searchParams.delete(key); });
+  window.history.replaceState(null, '', url.pathname + url.search);
+}
+
+// 分享模組沒載入時，按「分享名片」只說明原因；不自動重新整理，避免使用者正在填的資料不見，
+// 也不改用手機系統分享或複製網址。
+function enableCardShareUnavailableNotice() {
+  const trigger = document.getElementById('openCardShare');
+  if (!trigger) return;
+  trigger.disabled = false;
+  trigger.onclick = function () {
+    const english = document.body.classList.contains('lang-en');
+    alert(english
+      ? 'Sharing could not load. Check your connection, then reload this page when convenient. QR Code and Save Contact still work.'
+      : '分享功能暫時無法載入。請確認網路後，在方便時重新整理頁面再試；QR Code 與加入通訊錄仍可使用。');
+  };
 }
 
 // 顯示複製成功提示
@@ -2223,16 +2235,20 @@ document.addEventListener('DOMContentLoaded', function() {
     <strong id="shareHeading">分享名片</strong>
     <button type="button" id="shareClose" autofocus aria-label="關閉">×</button>
   </header>
+  <!-- 藍金預覽：和送到 LINE 的卡片同樣順序（頂列、姓名、職稱、公司、按鈕）。 -->
   <div class="share-art">
-    <div aria-hidden="true" class="share-stars">✦　·　✧</div>
+    <div class="share-top">
+      <span class="share-stars" id="shareStars" aria-hidden="true">✦　·　✧</span>
+      <span class="share-brand" id="shareBrand" lang="zh-Hant">曜鼎科技</span>
+    </div>
     <strong id="shareName" dir="auto"></strong>
-    <div id="shareCompany" dir="auto"></div>
+    <div id="shareTitle" dir="auto" hidden></div>
+    <div id="shareCompany" dir="auto" hidden></div>
     <div id="shareCta"></div>
   </div>
   <p role="status" aria-live="polite" id="shareStatus"></p>
-  <button type="button" id="shareLine" disabled>分享至 LINE</button>
-  <button type="button" id="shareOther">其他方式</button>
+  <button type="button" id="shareLine" disabled>選擇 LINE 分享對象</button>
 </dialog>
-<script src="js/pages/card/share.js?v=20261226d"></script>
+<script src="js/pages/card/share.js?v=20261227a"></script>
 </body>
 </html>

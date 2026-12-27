@@ -1,7 +1,14 @@
 // 數位身分平台 - Service Worker
 // 版本號：每次更新資源時需要更新此版本
-const CACHE_VERSION = 'v1.37.37';
+const CACHE_VERSION = 'v1.37.38';
 const CACHE_NAME = `digital-identity-${CACHE_VERSION}`;
+
+// 公開名片頁：只認本專案資料夾裡的 card.html，不碰同網域的其他專案。
+const CARD_SHELL_URL = new URL('./card.html', self.location.href).href;
+const CARD_PATH = new URL(CARD_SHELL_URL).pathname;
+// LINE 登入返回網址可能帶短效授權資料：完全交給瀏覽器處理，不攔截、不寫入快取。
+const CARD_AUTH_PARAMS = ['shareLine', 'liff.state', 'liff.referrer', 'liffClientId', 'liffRedirectUri',
+  'code', 'state', 'error', 'error_description'];
 
 // 需要快取的靜態資源
 const STATIC_ASSETS = [
@@ -12,8 +19,8 @@ const STATIC_ASSETS = [
   './guest-join.html',
   './edit.html',
   './card.html',
-  './css/card-share.css?v=20261226b',
-  './js/pages/card/share.js?v=20261226d',
+  './css/card-share.css?v=20261227a',
+  './js/pages/card/share.js?v=20261227a',
   './directory.html',
   './my-card.html',
   './subscription.html',
@@ -67,21 +74,26 @@ const STATIC_ASSETS = [
   './css/edit-wizard.css'
 ];
 
-// 安裝事件：快取靜態資源
+// 安裝時一律向網站要新檔（略過瀏覽器自己的暫存），避免把部署前的舊頁面存成這一版的離線頁面。
+// 只存成功且沒被轉址的回應；轉址過的頁面不能直接拿來回應瀏覽。
+function precache(cache, asset) {
+  return fetch(new Request(asset, { cache: 'reload' })).then((response) => {
+    if (!response.ok || response.redirected) throw new Error(asset + ' ' + response.status);
+    return cache.put(asset, response);
+  });
+}
+
+// 安裝事件：快取靜態資源。單一檔案失敗不拖垮其他檔案，新版仍會接手，名片頁改由網路提供最新版。
 self.addEventListener('install', (event) => {
   console.log('[SW] Installing service worker...');
   event.waitUntil(
     caches.open(CACHE_NAME)
-      .then((cache) => {
-        console.log('[SW] Caching static assets');
-        return cache.addAll(STATIC_ASSETS);
-      })
-      .then(() => {
-        console.log('[SW] Static assets cached');
+      .then((cache) => Promise.allSettled(STATIC_ASSETS.map((asset) => precache(cache, asset))))
+      .then((results) => {
+        const failed = results.filter((result) => result.status === 'rejected');
+        if (failed.length) console.error('[SW] Failed to cache:', failed.map((result) => String(result.reason && result.reason.message)));
+        else console.log('[SW] Static assets cached');
         return self.skipWaiting();
-      })
-      .catch((error) => {
-        console.error('[SW] Failed to cache:', error);
       })
   );
 });
@@ -130,7 +142,38 @@ function isStaticAsset(pathname) {
   return false;
 }
 
-// 請求攔截：靜態資源快取優先，其他網路優先
+// 向網站要名片頁時略過瀏覽器暫存。少數舊瀏覽器不允許改寫瀏覽請求，改用同一網址重新建立。
+function freshCardRequest(request) {
+  try {
+    return new Request(request, { cache: 'no-store' });
+  } catch (error) {
+    return new Request(request.url, { cache: 'no-store', credentials: 'same-origin' });
+  }
+}
+
+// 離線又找不到這一版的頁面外殼時，只顯示離線說明，不拿首頁或舊頁頂替。
+function offlineCardResponse() {
+  const html = '<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width,initial-scale=1"><title>目前離線</title></head>' +
+    '<body style="font-family:sans-serif;padding:24px;line-height:1.6">' +
+    '<p>目前離線，請連上網路後重新整理。</p><p>You are offline. Please reconnect and reload.</p></body></html>';
+  return new Response(html, {
+    status: 503,
+    headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' }
+  });
+}
+
+// 名片頁一律先向網站要最新版，避免舊版頁面（例如按鈕會直接開手機分享的版本）被重複使用。
+// 網路回應不寫入快取：網址帶有個人名片編號，不能留在手機裡。
+// 離線時只回「這一版」安裝時存下、不含個人資料的頁面外殼，不翻舊版快取。
+function cardPageResponse(request) {
+  return fetch(freshCardRequest(request)).catch(() => caches.open(CACHE_NAME)
+    .then((cache) => cache.match(CARD_SHELL_URL))
+    .then((shell) => shell || offlineCardResponse())
+    .catch(() => offlineCardResponse()));
+}
+
+// 請求攔截：名片頁連網優先，靜態資源快取優先，其他網路優先
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
@@ -140,12 +183,19 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // LINE 登入返回網址可能帶短效授權資料，不寫入離線快取。
+  // LINE 登入返回網址可能帶短效授權資料，不攔截也不寫入離線快取。
   if (url.pathname.endsWith('/card.html') &&
-      ['shareLine', 'liff.state', 'code', 'state', 'error'].some(key => url.searchParams.has(key))) return;
+      CARD_AUTH_PARAMS.some(key => url.searchParams.has(key))) return;
+
+  // 本專案的公開名片頁：一律連網優先，只讀取不寫入快取。
+  if (url.pathname === CARD_PATH) {
+    if (request.method !== 'GET') return;
+    event.respondWith(cardPageResponse(request));
+    return;
+  }
 
   // API 請求不快取（Supabase 等）
-  if (url.pathname.includes('/functions/') || 
+  if (url.pathname.includes('/functions/') ||
       url.pathname.includes('/rest/') ||
       url.pathname.includes('/storage/')) {
     return;

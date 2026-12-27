@@ -1,4 +1,4 @@
-/* 只套用在分享預覽，不受名片主題配色影響。 */
+/* 只套用在分享預覽，不受名片主題配色影響。版面與 js/pages/card/share.js 送出的 LINE 卡片一致。 */
 #cardShare {
   box-sizing: border-box; width: min(390px, 94vw); max-height: 92vh; overflow: auto;
   margin: auto; padding: 16px 20px 20px; border: none; border-radius: 24px;
@@ -6,6 +6,7 @@
   box-shadow: 0 20px 72px #03102855;
 }
 #cardShare::backdrop { background: #031028aa; }
+#cardShare [hidden] { display: none !important; }
 #cardShare header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; font-size: 19px; }
 #cardShare button {
   width: 100%; min-height: 46px; padding: 8px; border-radius: 12px; border: none;
@@ -13,19 +14,31 @@
 }
 #cardShare button:focus-visible { outline: 3px solid #1765dc; outline-offset: 2px; }
 #cardShare #shareClose { width: 46px; font: 26px/1 sans-serif; background: transparent; }
-#cardShare #shareLine { background: #087945; color: white; margin-bottom: 10px; }
+/* 預覽下方唯一的綠色按鈕：選擇 LINE 分享對象。 */
+#cardShare #shareLine { background: #087945; color: white; }
 #cardShare button:disabled { opacity: .6; cursor: default; }
 #cardShare .share-art {
   position: relative; overflow: hidden; isolation: isolate; border-radius: 16px; padding: 24px;
   background: linear-gradient(135deg,#061939,#174edc); color: white; overflow-wrap: anywhere;
+  font-size: 16px;
 }
+/* 金弧往下移到頂列下方，右上角品牌字不會壓在弧線上（LINE 卡片同樣下移 64px）。 */
 #cardShare .share-art::before, #cardShare .share-art::after {
-  content: ""; position: absolute; z-index: -1; top: 0; left: 78%; width: 216px; height: 216px;
-  border: 1px solid #f5cf81; border-radius: 50%;
+  content: ""; position: absolute; z-index: -1; top: 64px; left: 78%; width: 216px; height: 216px;
+  border: 1px solid #f5cf81; border-radius: 50%; pointer-events: none;
 }
 #cardShare .share-art::after { left: 81%; opacity: .55; }
-#cardShare .share-stars { color: #ffdc91; margin-bottom: 18px; }
+/* 頂列：左邊金色星點、右邊固定小金字品牌；窄螢幕也各自保持一行，不互相重疊。 */
+#cardShare .share-top {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 24px; margin-bottom: 16px; color: #ffdc91;
+}
+#cardShare .share-stars { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; }
+#cardShare .share-brand { flex: 0 0 auto; font-size: 12px; line-height: 1.5; letter-spacing: .06em; white-space: nowrap; }
+/* 姓名、職稱、公司只佔左側約八成，右側留給金弧；320px 到寬螢幕長字換行都不壓線。按鈕仍為全寬。 */
+#cardShare #shareName, #cardShare #shareTitle, #cardShare #shareCompany { max-width: 80%; }
 #cardShare #shareName { display: block; font-size: 30px; line-height: 1.25; color: white; }
-#cardShare #shareCompany { margin-top: 8px; font-size: 16px; color: white; }
+#cardShare #shareTitle { margin-top: 10px; font-size: 16px; font-weight: bold; color: #ffdc91; }
+#cardShare #shareCompany { margin-top: 6px; font-size: 14px; color: white; }
 #cardShare #shareCta { background: #ffda8e; text-align: center; border-radius: 8px; margin-top: 24px; padding: 10px; font-weight: bold; color: #061939; }
 #cardShare #shareStatus { font-size: 15px; color: #364968; margin: 14px 0; }
